@@ -614,15 +614,8 @@
   $('[data-book-types]').innerHTML = typeKeys.map((t, i) => `<label data-type="${t}"><input type="radio" name="btype" value="${t}"${i ? '' : ' checked'}><span>${ic(t)}${K.types[t].label}</span></label>`).join('');
   el.who.innerHTML = '<option value="">Sesiapa yang ada</option>' + K.team.map(m => `<option value="${m.id}">${m.name}, ${m.focus.toLowerCase()}</option>`).join('');
 
-  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  /* Worked out on use, not on load: the page may stay open past midnight. */
-  const setMinDate = () => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    el.date.min = iso(d);
-  };
-  setMinDate();
-  el.date.addEventListener('focus', setMinDate);
+  const ganti = $('[data-ganti]');
+  const kal = K.kalendar({ kotak: $('[data-kal]'), borang: form, gerak: moving, ubah: () => fillSlip() });
 
   const session = () => K.sessions.find(s => 's:' + s.id === el.choice.value);
   const plan = () => {
@@ -672,66 +665,139 @@
   }
   function fillSlip() {
     const s = session(), p = plan(), type = el.btype.value;
-    const d = el.date.value ? new Date(el.date.value + 'T00:00') : null;
     const who = K.team.find(m => m.id === el.who.value);
     const out = {
       type: K.types[type].label,
       item: s ? s.name : p ? p.name + (p.video ? ' dengan video' : '') : 'Belum pasti',
       price: s ? rm(s.price) : p ? rm(p.price) : '',
-      date: d && !isNaN(d) ? d.toLocaleDateString('ms-MY', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ', ' + el.time.value.toLowerCase() : '',
+      date: kal.sebut(),
       loc: el.loc.value,
-      who: who ? who.name : 'Sesiapa yang ada',
+      who: who ? who.name + (el.ganti.checked ? ', atau pengganti' : '') : 'Sesiapa yang ada',
       name: el.name.value.trim()
     };
+    ganti.hidden = !who;
+    if (who) $('span', ganti).textContent = `Kalau ${who.name} tidak dapat, jurugambar lain boleh menggantikan.`;
     for (const k in out) $(`[data-s="${k}"]`, slip).textContent = out[k];
     showSlip(pic(s ? s.img : K.types[type].img, 720, 480));
   }
 
+  /* time is a group of radios and setuju a tick box, so value and place are asked for by name. */
+  const nilai = n => (n === 'setuju' ? (el.setuju.checked ? 'ya' : '') : el[n].value);
+  const tempat = n => (n === 'time' ? $('[data-waktu]', form) : el[n]);
   const rules = {
-    date: v => !v ? 'Pilih tarikh shoot.' : v < el.date.min ? 'Pilih tarikh mulai esok.' : '',
     loc: v => v ? '' : 'Pilih kawasan shoot.',
+    date: v => !v ? 'Pilih tarikh shoot.' : v < el.date.min ? `Kami perlukan sekurang-kurangnya ${K.slot.NOTIS} hari untuk menyemak dan membalas. Pilih tarikh yang lebih lewat.` : kal.hujung() > el.date.max ? 'Tarikh ini terlalu jauh. Kami buka jadual setahun ke depan.' : kal.sah() ? '' : 'Tarikh ini penuh. Pilih tarikh lain.',
+    time: v => v || !el.date.value ? '' : 'Pilih masa mula.',
     name: v => v.trim() ? '' : 'Isi nama awak.',
-    tel: v => !v.trim() ? 'Isi nombor telefon.' : /^(?:\+?60|0)(?:1\d{8,9}|3\d{8}|[4-9]\d{7})$/.test(v.replace(/[\s()-]/g, '')) ? '' : 'Semak nombor ini. Contoh bentuk: 01X-XXX XXXX atau +60 1X-XXX XXXX.'
+    tel: v => !v.trim() ? 'Isi nombor telefon.' : /^(?:\+?60|0)(?:1\d{8,9}|3\d{8}|[4-9]\d{7})$/.test(v.replace(/[\s()-]/g, '')) ? '' : 'Semak nombor ini. Contoh bentuk: 01X-XXX XXXX atau +60 1X-XXX XXXX.',
+    setuju: v => v ? '' : 'Tandakan kotak ini supaya kami boleh membalas awak.'
   };
   const check = name => {
-    const msg = rules[name](el[name].value);
+    const msg = rules[name](nilai(name));
     $('#e-' + name).textContent = msg;
-    el[name].setAttribute('aria-invalid', String(!!msg));
+    tempat(name).setAttribute('aria-invalid', String(!!msg));
     return !msg;
   };
   Object.keys(rules).forEach(n => {
-    el[n].addEventListener('blur', () => { if (el[n].value) check(n); });
-    el[n].addEventListener('input', () => { if (el[n].getAttribute('aria-invalid') === 'true') check(n); });
+    tempat(n).addEventListener('blur', () => { if (nilai(n)) check(n); });
+    tempat(n).addEventListener('input', () => { if ($('#e-' + n).textContent) check(n); });
   });
   const unDone = () => {
     done.textContent = '';
     form.parentElement.classList.remove('is-koyak');
   };
+  let kunci = '', kunciIsi = ''; /* the same request sent twice carries the same key, so it can only be stored once */
   form.addEventListener('input', e => {
-    if (e.target.name === 'btype') fillItems(el.choice.value);
-    if (e.target.name === 'choice') fillPlaces();
+    const n = e.target.name;
+    if (n === 'btype') fillItems(el.choice.value);
+    if (n === 'choice') fillPlaces();
+    if (n === 'btype' || n === 'choice' || n === 'who') kal.semula();
     unDone();
     fillSlip();
   });
-  form.addEventListener('submit', e => {
-    e.preventDefault();
-    setMinDate();
-    const bad = Object.keys(rules).filter(n => !check(n));
-    if (bad.length) { unDone(); el[bad[0]].focus(); return; }
-    // TODO: hantar ke pelayan di sini bila bahagian belakang sudah dibina.
-    done.innerHTML = '<b>Borang lengkap, tetapi belum dihantar.</b>Ini laman contoh, jadi maklumat awak tidak disimpan di mana-mana. Pada laman sebenar, tempahan akan dihantar kepada kami selepas langkah ini.';
-    form.parentElement.classList.add('is-koyak'); /* the receipt comes away from the envelope */
-    snap();
+  const butang = $('[data-submit]'), namaButang = butang.textContent;
+  const tunjuk = (tajuk, isi, baik) => {
+    done.replaceChildren(Object.assign(document.createElement('b'), { textContent: tajuk }), isi);
+    done.classList.toggle('is-gagal', !baik);
+    form.parentElement.classList.toggle('is-koyak', baik); /* the receipt comes away from the envelope */
+    if (baik) snap();
     done.focus({ preventScroll: true });
     done.scrollIntoView({ block: 'nearest' });
+  };
+  /* Second way out when sending fails. No number yet: K.whatsapp in data.js is empty until there is a real one. */
+  const lewatWhatsApp = () => {
+    if (!K.whatsapp) return '';
+    const s = session(), p = plan(), a = document.createElement('a');
+    a.className = 'btn btn--garis';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = 'Hantar melalui WhatsApp';
+    a.href = `https://wa.me/${K.whatsapp}?text=` + encodeURIComponent(`Saya mahu tempah ${s ? s.name : p ? p.name : 'sesi ' + K.types[el.btype.value].label.toLowerCase()} pada ${kal.sebut()}, di ${el.loc.value}.`);
+    return a;
+  };
+  let sibuk = false;
+  const kunciBorang = ya => {
+    sibuk = form.inert = ya;
+    butang.textContent = ya ? 'Menghantar…' : namaButang;
+  };
+  /* Check everything and go to the first mistake. */
+  const lengkap = () => {
+    kal.had();
+    const bad = Object.keys(rules).filter(n => !check(n));
+    if (!bad.length) return true;
+    if (sibuk) kunciBorang(false);
+    unDone();
+    if (bad[0] === 'date') kal.fokus();
+    else if (bad[0] === 'time') $('input:enabled', tempat('time')).focus();
+    else el[bad[0]].focus();
+    return false;
+  };
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (sibuk || !lengkap()) return;
+    kunciBorang(true);
+    await kal.siap(); /* the diary may still be on its way, and may say the day has gone */
+    if (!lengkap()) return;
+    /* No price here: the server works it out from the choice. */
+    const isi = {
+      jenis: el.btype.value, pilihan: el.choice.value, tarikh: el.date.value, mula: el.time.value, kawasan: el.loc.value,
+      jurugambar: el.who.value, boleh_ganti: !el.who.value || el.ganti.checked, nama: el.name.value.trim(), telefon: el.tel.value.replace(/[\s()-]/g, ''), nota: el.msg.value.trim(), setuju: el.setuju.checked
+    };
+    if (kunciIsi !== (kunciIsi = JSON.stringify(isi))) kunci = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+    let hasil, ralat;
+    try {
+      hasil = await K.masa(K.gudang.hantar({ kunci, ...isi }), 15000);
+    } catch (x) { ralat = x || {}; }
+    const penuh = ralat && ralat.kod === 'penuh';
+    if (penuh) await kal.segar(true); /* still locked while the diary is read again */
+    kunciBorang(false);
+    if (penuh) {
+      unDone();
+      fillSlip();
+      $('#e-date').textContent = 'Tarikh itu baru sahaja diambil orang lain. Pilih tarikh atau masa lain; maklumat awak yang lain masih ada.';
+      kal.fokus();
+    } else if (ralat) {
+      const p = document.createElement('p'), w = lewatWhatsApp();
+      p.append('Semua yang awak isi masih ada di sini. Semak talian internet, kemudian tekan Hantar permintaan sekali lagi.', w && document.createElement('br'), w);
+      tunjuk('Permintaan belum sampai kepada kami.', p, false);
+    } else if (K.gudang.contoh) {
+      tunjuk('Borang lengkap, tetapi belum dihantar.', 'Ini laman contoh, jadi maklumat awak tidak disimpan di mana-mana. Pada laman sebenar, awak akan dapat nombor rujukan dan pautan untuk menyemak status di sini.', true);
+    } else {
+      const p = document.createElement('p'), alamat = hasil.pautan && new URL(hasil.pautan, location.href);
+      p.append('Tarikh belum dikunci. Kami balas dalam satu hari bekerja.');
+      if (alamat && /^https?:$/.test(alamat.protocol) && alamat.origin === location.origin) p.append(document.createElement('br'), Object.assign(document.createElement('a'), { className: 'btn btn--garis', href: alamat.href, textContent: 'Semak status permintaan' }));
+      tunjuk(`Permintaan diterima. Nombor rujukan awak ${hasil.rujukan}.`, p, true);
+    }
   });
   /* The button is disabled in the HTML so the form can never submit before this handler exists. */
   $('[data-submit]').disabled = false;
 
   function book({ type, item, who }) {
+    if (sibuk) { jump($('#tempah')); return; } /* a request is on its way: leave it as it was sent */
     if (type) $(`input[name="btype"][value="${type}"]`, form).checked = true;
     fillItems(item !== undefined ? item : el.choice.value);
     if (who) el.who.value = who;
+    kal.semula();
     unDone();
     fillSlip();
     jump($('#tempah'));

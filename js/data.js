@@ -8,6 +8,8 @@ window.LENSARA = {
     acara: { label: 'Acara', img: '1587825140708-dfaf72ae4b04' }
   },
 
+  whatsapp: '', /* nombor sebenar, cth. 60123456789. Kosong: butang WhatsApp tidak ditunjuk */
+
   places: ['Kuala Lumpur', 'Selangor', 'Putrajaya', 'Melaka', 'Pulau Pinang'],
 
   sessions: [
