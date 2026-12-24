@@ -1,0 +1,750 @@
+/* Kandungan dari data.js, tapisan, pakej, borang, menu dan komponen. Berfungsi tanpa GSAP. */
+(() => {
+  const K = window.LENSARA;
+  const root = document.documentElement;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const rm = n => 'RM ' + Math.round(n).toLocaleString('en-MY');
+  const pic = (id, w, h, q = 70) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&h=${h}&q=${q}`;
+  const ic = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const moving = () => root.classList.contains('motion');
+  const fine = matchMedia('(hover: hover) and (pointer: fine)');
+
+  /* Smooth scrolling is added by motion.js; this is the plain version. */
+  K.goTo = el => el.scrollIntoView();
+  const jump = el => {
+    K.goTo(el);
+    el.setAttribute('tabindex', '-1');
+    el.focus({ preventScroll: true });
+  };
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#"]');
+    const target = a && $(a.getAttribute('href'));
+    if (!target) return;
+    e.preventDefault();
+    closeMenu();
+    jump(target);
+    history.replaceState(null, '', a.getAttribute('href'));
+  });
+
+  /* ---------- Header and menu ---------- */
+  const header = $('[data-header]');
+  const menu = $('[data-menu]');
+  const menuBtn = $('[data-menu-btn]');
+  const setMenu = open => {
+    menu.classList.toggle('is-open', open);
+    menuBtn.setAttribute('aria-expanded', String(open));
+    $('[data-menu-label]').textContent = open ? 'Tutup menu' : 'Buka menu';
+  };
+  function closeMenu() { setMenu(false); }
+  menuBtn.addEventListener('click', () => {
+    const open = !menu.classList.contains('is-open');
+    setMenu(open);
+    if (open) $('a', menu).focus({ preventScroll: true });
+  });
+  header.addEventListener('focusout', e => { if (e.relatedTarget && !header.contains(e.relatedTarget)) closeMenu(); });
+  document.addEventListener('click', e => { if (!header.contains(e.target)) closeMenu(); });
+
+  let lastY = scrollY, tall = 1;
+  const mark = $('.skala i', header);
+  /* Measured when the page changes size, not on every scroll: asking for the height makes the browser lay out the whole page. */
+  new ResizeObserver(() => { tall = Math.max(1, root.scrollHeight - innerHeight); }).observe(document.body);
+  addEventListener('scroll', () => {
+    const y = scrollY;
+    mark.style.transform = `translate3d(${(Math.min(1, y / tall) * 100).toFixed(2)}%, 0, 0)`;
+    if (Math.abs(y - lastY) < 6) return;
+    header.classList.toggle('is-hidden', y > lastY && y > 160 && !menu.classList.contains('is-open'));
+    lastY = y;
+  }, { passive: true });
+
+  const navLinks = $$('a', menu);
+  const spy = new IntersectionObserver(entries => entries.forEach(en => {
+    if (!en.isIntersecting) return;
+    navLinks.forEach(a => {
+      if (a.hash === '#' + (en.target.dataset.nav || en.target.id)) a.setAttribute('aria-current', 'true');
+      else a.removeAttribute('aria-current');
+    });
+  }), { rootMargin: '-45% 0px -50%' });
+  $$('main > section').forEach(s => spy.observe(s));
+
+  /* ---------- Iris: eight blades, 0 = shut, 1 = wide open ---------- */
+  K.iris = svg => {
+    const max = +svg.dataset.iris;
+    svg.innerHTML = Array.from({ length: 8 }, (_, i) => `<path d="M0 -340H420V340H0Z" fill="${['#232d2a', '#1b2421', '#141c1a', '#1f2926'][i % 4]}" stroke="#5d6b66" stroke-width=".7"/>`).join('');
+    const blades = $$('path', svg);
+    return r => blades.forEach((b, i) => b.setAttribute('transform', `rotate(${(i * 45 + (1 - r) * 70).toFixed(2)}) translate(${(r * max).toFixed(2)} 0)`));
+  };
+
+  /* ---------- Hero lens: a round window onto the sharp photo, inside an engraved ring ---------- */
+  const lens = K.lens = { x: null, p: 0, layout() {}, draw() {} };
+  try {
+    const stage = $('[data-stage]'), body = $('[data-lensa]'), glass = $('.lensa__kaca', body), img = $('[data-lensa-img]'), sharp = $('[data-tajam]'), ring = $('[data-gelang]');
+    const iris = K.iris($('[data-iris]', body));
+    const text = '   LENSARA     JURUGAMBAR KAHWIN     KONVO     KELUARGA     ACARA     PRODUK  ';
+    const ticks = (n, a, b, every, c) => Array.from({ length: n }, (_, i) => { const t = i * 2 * Math.PI / n, r = i % every ? b : c; return `M${(a * Math.cos(t)).toFixed(1)} ${(a * Math.sin(t)).toFixed(1)}L${(r * Math.cos(t)).toFixed(1)} ${(r * Math.sin(t)).toFixed(1)}`; }).join('');
+    ring.innerHTML = `<defs><path id="ukir" d="M0 -236A236 236 0 1 1 -.1 -236"/><radialGradient id="g-gelang"><stop offset=".68" stop-color="#050807"/><stop offset=".7" stop-color="#1b2421"/><stop offset=".84" stop-color="#26312d"/><stop offset=".86" stop-color="#0a0f0d"/><stop offset=".87" stop-color="#2c3834"/><stop offset="1" stop-color="#0d1311"/></radialGradient></defs>
+      <path fill="url(#g-gelang)" fill-rule="evenodd" d="M-299 0a299 299 0 1 0 598 0a299 299 0 1 0-598 0ZM-206 0a206 206 0 1 0 412 0a206 206 0 1 0-412 0Z"/>
+      <circle r="280" fill="none" stroke="#46534e" stroke-width="30" stroke-dasharray="7.400 4.330"/><circle r="280" fill="none" stroke="#080d0b" stroke-width="30" stroke-dasharray="2 9.730" stroke-dashoffset="-7"/>
+      <circle r="262" fill="none" stroke="#0a0f0d" stroke-width="3"/><circle r="207" fill="none" stroke="#8b9a94" stroke-width="1.500"/>
+      <path d="${ticks(120, 212, 217, 10, 223)}" stroke="#fff" stroke-width="1.200" opacity=".6"/>
+      <text><textPath href="#ukir" textLength="1476" lengthAdjust="spacing">${text.replace(/ /g, '\u00a0')}</textPath></text>
+      <circle cx="0" cy="-242" r="8" fill="#ff7a2e"/>`;
+    let g, opened = 0;
+    lens.layout = () => {
+      const W = stage.clientWidth, H = stage.clientHeight, D = body.offsetWidth, tall = W <= 900 && H > W;
+      const low = !tall && W <= 900;
+      g = { W, H, D, d: D * .69, x0: W * (tall ? .4 : low ? .24 : .28), y: tall ? Math.min(H * .33, 76 + D / 2) : H * (low ? .56 : .53) };
+      if (img.src !== sharp.currentSrc && sharp.currentSrc) img.src = sharp.currentSrc;
+      img.style.width = W + 'px';
+      img.style.height = H + 'px';
+      lens.draw();
+    };
+    lens.draw = () => {
+      if (!g) return;
+      const { W, D, d, x0, y } = g, p = lens.p;
+      /* One roll from its resting place out past the right edge; the ring turns by exactly the distance it covers. */
+      const x = x0 + (W + D * .62 - x0) * p, turn = (x - x0) / (D / 2) * 180 / Math.PI;
+      body.style.transform = `translate(${(x - D / 2).toFixed(1)}px, ${(y - D / 2).toFixed(1)}px)`;
+      ring.style.transform = `rotate(${turn.toFixed(2)}deg)`;
+      const m = 1.14, left = x - d / 2, top = y - d / 2;
+      img.style.transformOrigin = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+      img.style.transform = `translate(${(-left).toFixed(1)}px, ${(-top).toFixed(1)}px) scale(${m})`;
+      sharp.style.setProperty('--garis', p > 0 ? Math.min(1, x / W).toFixed(4) : -.2);
+    };
+    iris(1);
+    lens.layout();
+    sharp.addEventListener('load', lens.layout);
+    new ResizeObserver(lens.layout).observe(stage);
+    /* The blades open once, when the photo is ready. */
+    const wake = () => {
+      if (opened++) return;
+      lens.layout();
+      if (!moving()) { iris(1); return; }
+      const t0 = performance.now();
+      const tick = t => {
+        const q = Math.min(1, Math.max(0, (t - t0) / 1300));
+        iris(.12 + .88 * (q < .5 ? 4 * q ** 3 : 1 - (2 - 2 * q) ** 3 / 2));
+        if (q < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+    if (moving()) iris(.12);
+    if (sharp.complete && sharp.naturalWidth) wake(); else { sharp.addEventListener('load', wake, { once: true }); setTimeout(wake, 1800); }
+    if (fine.matches) stage.addEventListener('pointermove', e => {
+      body.style.setProperty('--gx', (e.clientX / g.W * 2 - 1).toFixed(3));
+      body.style.setProperty('--gy', (e.clientY / g.H * 2 - 1).toFixed(3));
+    });
+  } catch (e) { root.classList.remove('pin'); console.error('hero:', e); }
+
+  /* ---------- Buttons: the colour spreads from where the pointer comes in, and drains to where it leaves ---------- */
+  const spill = e => {
+    const b = e.target.closest && e.target.closest('.btn, .icon-btn');
+    if (!b || (e.relatedTarget && b.contains(e.relatedTarget))) return;
+    const r = b.getBoundingClientRect();
+    b.style.setProperty('--ox', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
+    b.style.setProperty('--oy', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
+  };
+  if (fine.matches) ['pointerover', 'pointerout'].forEach(t => document.addEventListener(t, spill));
+
+  /* Switches: one plate slides to whichever button is pressed. */
+  const plate = s => {
+    const b = $('[aria-pressed="true"]', s);
+    s.style.setProperty('--lx', b.offsetLeft + 'px');
+    s.style.setProperty('--lw', b.offsetWidth + 'px');
+  };
+  const press = (s, b) => { $$('button', s).forEach(x => x.setAttribute('aria-pressed', String(x === b))); plate(s); };
+  const plates = () => $$('.suis').forEach(plate);
+  plates();
+  addEventListener('resize', plates);
+  if (document.fonts) document.fonts.ready.then(plates);
+
+  /* ---------- The table: five things side by side, the first on the right. Scrolling down brings the next one in from the left (motion.js); swipe, drag and the switch work too ---------- */
+  const rel = $('[data-meja]'), things = $$('[data-benda]', rel), pick = $('[data-pilih]');
+  const middle = el => el.offsetLeft + el.offsetWidth / 2 - rel.clientWidth / 2;
+  let at = 0, goal = 0; /* the thing in the middle now, and the one the table is moving to */
+  K.slide = left => rel.scrollTo({ left, behavior: 'instant' }); /* motion.js makes this smooth */
+  const show = (i, now) => {
+    goal = Math.min(things.length - 1, Math.max(0, i));
+    if (K.toThing) K.toThing(goal); else K.slide(middle(things[goal]), now);
+  };
+  K.middle = i => middle(things[i]);
+  K.goalNow = () => goal;
+  const where = () => {
+    const x = rel.scrollLeft, i = things.reduce((a, t, k) => (Math.abs(middle(t) - x) < Math.abs(middle(things[a]) - x) ? k : a), 0);
+    if (!rel.classList.contains('is-geser')) goal = i;
+    if (i === at) return;
+    at = i;
+    press(pick, $(`[data-ke="${i}"]`, pick));
+    ends();
+  };
+  const ends = () => $$('[data-geser]').forEach(b => b.setAttribute('aria-disabled', String(!things[at + +b.dataset.geser])));
+  ends();
+  rel.addEventListener('scroll', where, { passive: true });
+  pick.addEventListener('click', e => { const b = e.target.closest('[data-ke]'); if (b) show(+b.dataset.ke); });
+  $('[data-meja-butang]').addEventListener('click', e => { const b = e.target.closest('[data-geser]'); if (b) show(goal + +b.dataset.geser); });
+  addEventListener('resize', () => { if (!K.toThing) show(goal, true); }); /* on the pinned table motion.js keeps the place */
+  /* Tabbing to a button on a thing brings the whole thing to the middle. */
+  rel.addEventListener('focusin', e => {
+    const i = things.indexOf(e.target.closest('[data-benda]'));
+    if (i >= 0 && e.target.matches(':focus-visible')) show(i);
+  });
+  /* Click or tap a thing that peeks in from the side. */
+  let pull = null, dragged = false;
+  rel.addEventListener('click', e => {
+    const i = things.indexOf(e.target.closest('[data-benda]'));
+    if (!dragged && i >= 0 && i !== at && !e.target.closest('button')) show(i);
+  });
+  /* A swipe that began on a button must not press it. (detail 0 = keyboard) */
+  rel.addEventListener('click', e => { if (dragged && e.detail) { e.preventDefault(); e.stopPropagation(); } }, true);
+  /* Mouse: drag the table. */
+  rel.addEventListener('pointerdown', e => {
+    dragged = false;
+    if ((e.pointerType !== 'mouse' && !K.toThing) || e.button || (e.pointerType === 'mouse' && e.target.closest('button'))) return; /* a finger may start its swipe on a button */
+    pull = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', from: rel.scrollLeft, page: K.toThing ? K.pageNow() : scrollY, was: at, moved: 0 };
+  });
+  addEventListener('pointermove', e => {
+    if (!pull) return;
+    pull.moved = e.clientX - pull.x;
+    /* A finger that moves mostly up or down is scrolling the page, not pulling the table. */
+    if (pull.touch && !rel.classList.contains('is-heret')) {
+      const dy = Math.abs(e.clientY - pull.y);
+      if (dy > 8 && dy > Math.abs(pull.moved)) { pull = null; return; }
+      if (Math.abs(pull.moved) < 10) return;
+    }
+    if (Math.abs(pull.moved) < 5) return;
+    rel.classList.add('is-geser', 'is-heret');
+    if (K.toThing) K.dragThings(pull.page, pull.moved); else rel.scrollLeft = pull.from - pull.moved;
+  });
+  const release = e => {
+    if (!pull) return;
+    const d = e.type === 'pointerup' ? e.clientX - pull.x : pull.moved, start = pull.from, first = pull.was; /* where it is let go decides, not the last move seen */
+    const taken = e.type === 'pointercancel' || (pull.touch && !rel.classList.contains('is-heret')); /* the browser took over, or it was a tap */
+    pull = null;
+    rel.classList.remove('is-heret');
+    if (Math.abs(d) < 5 || taken) {
+      rel.classList.remove('is-geser');
+      return;
+    }
+    dragged = true;
+    const was = K.toThing ? first : things.reduce((a, t, k) => (Math.abs(middle(t) - start) < Math.abs(middle(things[a]) - start) ? k : a), 0);
+    show(Math.abs(d) > 45 ? was + (d > 0 ? 1 : -1) : was);
+    if (!moving()) rel.classList.remove('is-geser');
+  };
+  addEventListener('pointerup', release);
+  addEventListener('pointercancel', release);
+  rel.addEventListener('dragstart', e => e.preventDefault());
+
+  /* ---------- Out of focus lights ---------- */
+  /* Kept to the side where there is no text. */
+  const places = [[[72, 6, 150], [90, 28, 96], [56, 14, 64], [84, 60, 190], [95, 80, 110], [52, 76, 84], [66, 86, 60], [42, 20, 44]], [[60, 4, 130], [74, 14, 70], [88, 6, 180], [94, 34, 90], [68, 40, 54], [52, 24, 40], [80, 52, 120]]];
+  $$('[data-bokeh]').forEach((b, k) => { b.innerHTML = places[k].map(([x, y, s], i) => `<i style="--x:${x}%;--y:${y}%;--s:${s}px;--c:${['255 190 130', '255 226 190', '150 224 200'][i % 3]}" data-d="${(i % 4 + 1) * 26}"></i>`).join(''); });
+
+  /* ---------- Darkroom: prints pegged on a sagging wire ---------- */
+  const folio = $('[data-folio]'), trek = $('[data-trek]'), wire = $('[data-tali]');
+  folio.innerHTML = K.folio.map((f, i) => {
+    const [w, h] = f.ratio.split('/').map(Number), H = w > h ? 330 : 450;
+    return `<li><button class="cetak" type="button" data-shot="${i}" aria-haspopup="dialog" style="--h:${H};--ar:${f.ratio}"><i class="klip"></i><span class="cetak__g"><img src="${pic(f.img, Math.round(H * 1.6 * w / h), Math.round(H * 1.6))}" width="${Math.round(H * w / h)}" height="${H}" loading="lazy" alt="${f.alt}"><i class="cetak__cahaya"></i></span><span class="cetak__t">${f.title}</span></button></li>`;
+  }).join('');
+  K.wire = () => {
+    const W = folio.offsetWidth, n = Math.max(2, Math.round(W / 860)), L = W / n, sag = 58;
+    const y = x => { const t = (x % L) / L; return 14 + sag * 4 * t * (1 - t); };
+    wire.setAttribute('width', W);
+    wire.setAttribute('height', 120);
+    wire.innerHTML = `<path d="M0 14${Array.from({ length: n }, (_, i) => `Q${(i * L + L / 2).toFixed(0)} ${14 + sag * 2} ${((i + 1) * L).toFixed(0)} 14`).join('')}"/>`;
+    $$('.cetak', folio).forEach(c => c.style.setProperty('--y', (y(c.parentElement.offsetLeft + c.offsetWidth / 2) + 16).toFixed(0) + 'px'));
+  };
+  K.wire();
+  addEventListener('resize', K.wire);
+
+  const lb = $('[data-lb]');
+  let shot = 0;
+  const showShot = i => {
+    shot = (i + K.folio.length) % K.folio.length;
+    const f = K.folio[shot];
+    const [rw, rh] = f.ratio.split('/').map(Number);
+    const img = $('[data-lb-img]');
+    img.src = pic(f.img, 1500, Math.round(1500 * rh / rw), 78);
+    img.alt = f.alt;
+    $('[data-lb-cap]').textContent = `${f.title}, ${K.types[f.type].label.toLowerCase()}`;
+  };
+  folio.addEventListener('click', e => {
+    const b = e.target.closest('[data-shot]');
+    if (!b) return;
+    showShot(+b.dataset.shot);
+    lb.showModal();
+    K.lock(true);
+  });
+  $('[data-lb-prev]').addEventListener('click', () => showShot(shot - 1));
+  $('[data-lb-next]').addEventListener('click', () => showShot(shot + 1));
+  $('[data-lb-close]').addEventListener('click', () => lb.close());
+  lb.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') showShot(shot - 1);
+    if (e.key === 'ArrowRight') showShot(shot + 1);
+  });
+  lb.addEventListener('close', () => K.lock(false));
+  K.lock = on => {
+    document.body.classList.toggle('is-locked', on);
+    if (K.lenis) K.lenis[on ? 'stop' : 'start']();
+  };
+
+  /* ---------- Session finder ---------- */
+  const filters = $('[data-filters]');
+  const cards = $('[data-cards]');
+  const typeKeys = Object.keys(K.types);
+  $('[data-type-chips]').innerHTML = `<label class="chip-semua"><input type="radio" name="type" value="" checked><span>Semua</span></label>` +
+    typeKeys.map(t => `<label data-type="${t}"><input type="radio" name="type" value="${t}"><span>${ic(t)}${K.types[t].label}</span></label>`).join('');
+  $('#f-kawasan').insertAdjacentHTML('beforeend', K.places.map(p => `<option>${p}</option>`).join(''));
+
+  /* One price list, cheapest first. The chosen line is ringed in grease pencil and its picture lies beside the list;
+     on a small screen the same picture opens right under the line. */
+  const byPrice = [...K.sessions].sort((a, b) => a.price - b.price);
+  const side = $('[data-sisi]'), small = matchMedia('(max-width: 900px)');
+  const thumb = s => pic(s.img, 168, 112, 66);
+  const large = s => pic(s.img, 1100, 825, 76);
+  const rowHTML = s => `<li data-type="${s.type}"><label class="baris"><input type="radio" name="sesi" value="${s.id}"><img src="${thumb(s)}" width="56" height="38" loading="lazy" alt="">
+    <span class="baris__n">${s.name}</span><span class="baris__j">${s.hours}</span><span class="baris__h">${rm(s.price)}<svg viewBox="0 0 120 44" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M20 9C48 1 104 1 114 17c8 15-28 24-58 24C24 41 3 34 5 21 7 9 38 4 74 5"/></svg></span></label></li>`;
+  const print = document.createElement('div');
+  print.className = 'cetakan';
+  print.innerHTML = `<div class="cetakan__g" data-g></div><div class="cetakan__teks"><div><p class="cetakan__jenis" data-j></p><h3 data-n></h3><p data-m></p><p data-k></p></div><div class="cetakan__beli"><p data-r></p><button class="btn" type="button" data-book-session>Tempah sesi ini</button></div></div>`;
+  let chosen, list = [];
+
+  /* The new picture is laid over the old one: from the left when going down the list, from the right when going up. */
+  const overlay = (s, from) => {
+    const g = $('[data-g]', print), img = new Image(1100, 825);
+    img.alt = s.alt;
+    img.style.backgroundImage = `url("${thumb(s)}")`; /* the small picture is already here, so nothing is blank while the large one loads */
+    img.src = large(s);
+    g.append(img);
+    const old = $$('img', g).slice(0, -1), clear = () => old.forEach(o => o.remove());
+    old.forEach(o => { o.alt = ''; });
+    if (!old.length || !from || !moving()) { clear(); return; }
+    img.animate([{ transform: `translateX(${from * 104}%) rotate(${from * 3}deg)` }, { transform: 'none' }], { duration: 620, easing: 'cubic-bezier(.23, 1, .32, 1)' }).finished.then(clear, clear);
+  };
+  const place = () => {
+    const row = $(`input[value="${chosen}"]`, cards);
+    print.hidden = !row;
+    if (row) (small.matches ? row.closest('li') : side).append(print);
+  };
+  const choose = (id, quiet) => {
+    const s = K.sessions.find(x => x.id === id), order = x => byPrice.findIndex(y => y.id === x);
+    const row = $(`input[value="${id}"]`, cards), top = row.getBoundingClientRect().top, tall = root.scrollHeight;
+    row.checked = true;
+    if (chosen !== id) {
+      const from = !chosen || quiet ? 0 : order(id) > order(chosen) ? -1 : 1;
+      chosen = id;
+      $('[data-j]', print).innerHTML = ic(s.type) + K.types[s.type].label;
+      $('[data-n]', print).textContent = s.name;
+      $('[data-m]', print).innerHTML = ic('masa') + s.hours;
+      $('[data-k]', print).innerHTML = ic('kawasan') + (s.places.length === K.places.length ? 'Semua kawasan' : s.places.join(', '));
+      $('[data-r]', print).textContent = rm(s.price);
+      const b = $('[data-book-session]', print);
+      b.dataset.bookSession = id;
+      b.setAttribute('aria-label', `Tempah sesi ini: ${s.name}`);
+      overlay(s, from);
+    }
+    place();
+    /* The picture may have closed above this line: keep the line under the finger. */
+    const moved = row.getBoundingClientRect().top - top;
+    if (!quiet && small.matches && Math.abs(moved) > 1) { const y = scrollY + moved; K.lenis ? K.lenis.scrollTo(y, { immediate: true, force: true }) : scrollTo({ top: y, behavior: 'instant' }); }
+    if (root.scrollHeight !== tall) document.dispatchEvent(new CustomEvent('lensara:layout'));
+  };
+  cards.addEventListener('change', e => choose(e.target.value));
+  /* Fetch the large picture as soon as the pointer rests on a line. */
+  cards.addEventListener('pointerover', e => { const b = e.target.closest('.baris'); if (b) new Image().src = large(K.sessions.find(s => s.id === $('input', b).value)); });
+  small.addEventListener('change', place);
+
+  function render(first) {
+    const data = new FormData(filters), type = data.get('type'), area = data.get('place'), max = +data.get('max') || Infinity;
+    list = byPrice.filter(s => (!type || s.type === type) && (!area || s.places.includes(area)) && s.price <= max);
+    const keep = first !== true && list.some(s => s.id === chosen);
+    print.remove();
+    cards.innerHTML = list.map(rowHTML).join('');
+    cards.hidden = !list.length;
+    $('[data-empty]').hidden = !!list.length;
+    $('[data-count]').textContent = list.length === K.sessions.length ? `${list.length} sesi, harga paling rendah di atas` : `${list.length} daripada ${K.sessions.length} sesi`;
+    $('[data-kosong]').hidden = !type && !area && max === Infinity;
+    if (list.length) choose(keep ? chosen : list[0].id, true); else place();
+    document.dispatchEvent(new CustomEvent('lensara:layout'));
+  }
+  filters.addEventListener('change', () => render());
+  filters.addEventListener('submit', e => e.preventDefault());
+  /* The reset button goes away once pressed, so focus moves to "Semua". */
+  filters.addEventListener('reset', () => setTimeout(() => { render(true); $('input[name="type"]', filters).focus({ preventScroll: true }); }));
+  $('[data-reset]').addEventListener('click', () => filters.reset());
+
+  $$('[data-show]').forEach(b => b.addEventListener('click', () => {
+    $('#f-kawasan').value = $('#f-bajet').value = '';
+    $(`input[name="type"][value="${b.dataset.show}"]`, filters).checked = true;
+    render(true);
+    jump($('#sesi'));
+  }));
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && menu.classList.contains('is-open')) { closeMenu(); menuBtn.focus(); }
+  });
+
+  /* ---------- Plans ---------- */
+  let mode = 'gambar';
+  const seg = $('[data-seg]');
+  seg.addEventListener('click', e => {
+    const b = e.target.closest('[data-mode]');
+    if (!b || b.dataset.mode === mode) return;
+    mode = b.dataset.mode;
+    press(seg, b);
+    const video = mode === 'video';
+    $$('[data-photo]', $('#pakej')).forEach(li => { li.textContent = video ? li.dataset.video : li.dataset.photo; });
+    $$('[data-price]').forEach(el => {
+      const from = +(video ? el.dataset.price : el.dataset.priceVideo);
+      const to = +(video ? el.dataset.priceVideo : el.dataset.price);
+      cancelAnimationFrame(el._raf);
+      el._to = to;
+      if (!root.classList.contains('motion')) { el.textContent = rm(to); return; }
+      const t0 = performance.now();
+      const tick = t => {
+        const p = Math.min(1, Math.max(0, (t - t0) / 450));
+        el.textContent = rm(p === 1 ? to : Math.round((from + (to - from) * (1 - (1 - p) ** 3)) / 10) * 10);
+        if (p < 1) el._raf = requestAnimationFrame(tick);
+      };
+      el._raf = requestAnimationFrame(tick);
+    });
+  });
+
+  /* ---------- Things that lean towards the pointer ---------- */
+  if (fine.matches) {
+    let on;
+    const drop = () => { if (!on) return; on.classList.remove('is-tilt'); on.style.removeProperty('--rx'); on.style.removeProperty('--ry'); on = null; };
+    K.untilt = drop;
+    document.documentElement.addEventListener('pointerleave', drop);
+    addEventListener('blur', drop);
+    document.addEventListener('pointermove', e => {
+      const t = moving() && e.target.closest('[data-tilt]');
+      if (t !== on) drop();
+      if (!t) return;
+      const r = t.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+      on = t;
+      t.classList.add('is-tilt');
+      t.style.setProperty('--ry', (x * 9).toFixed(2) + 'deg');
+      t.style.setProperty('--rx', (-y * 7).toFixed(2) + 'deg');
+    });
+  }
+
+  /* ---------- Plans: one frame of film for every hour ---------- */
+  const frames = K.sessions.map(s => s.img);
+  $$('[data-gulung]').forEach((g, k) => {
+    const f = $('.gulung__filem', g);
+    f.innerHTML = `<div class="filem">${Array.from({ length: +g.dataset.gulung }, (_, i) => `<span><img src="${pic(frames[(i * 5 + k * 3) % frames.length], 150, 183, 60)}" width="150" height="183" loading="lazy" alt=""></span>`).join('')}</div>`;
+  });
+
+  /* ---------- Things lying about on the table ---------- */
+  /* ---------- Things on the table: choosing a session changes the picture, price, hours and areas of that thing ---------- */
+  const SHORT_PLACE = { 'Kuala Lumpur': 'KL', 'Pulau Pinang': 'P. Pinang' };
+  const hoursNow = s => { const m = s.match(/^(\d+) jam(?: (\d+) minit)?/); return [m[1] + (m[2] ? '½' : ''), +m[1] + (m[2] ? m[2] / 60 : 0)]; };
+  $$('[data-jenis]').forEach(card => {
+    const type = card.dataset.jenis, box = $('[data-pilihan]', card), img = $('[data-gambar]', card), badge = $('.lencana', card);
+    const list = K.sessions.filter(s => s.type === type).sort((a, b) => a.price - b.price);
+    const first = img && { src: img.src, alt: img.alt };
+    let wanted = '';
+    box.innerHTML = list.map((s, i) => `<button type="button" aria-pressed="${!i}" data-sesi-kad="${s.id}">${s.pendek}</button>`).join('');
+    const fill = (s, byHand) => {
+      const [text, hours] = hoursNow(s.hours);
+      $('[data-nama]', card).textContent = s.name;
+      $('[data-rm]', card).textContent = rm(s.price);
+      $('[data-jam-penuh]', card).textContent = `, ${s.hours}`;
+      $('[data-jam]', card).textContent = text;
+      card.style.setProperty('--jarum', (-120 + hours * 30).toFixed(0) + 'deg');
+      $('[data-book-session]', card).dataset.bookSession = s.id;
+      $('[data-kawasan]', card).innerHTML = K.places.map(p => (s.places.includes(p) ? `<li>${ic('kawasan')}${SHORT_PLACE[p] || p}</li>` : `<li class="tiada"><s>${SHORT_PLACE[p] || p}</s><span class="sr"> tidak ditawarkan</span></li>`)).join('');
+      if (!byHand) return;
+      $$('button', box).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sesiKad === s.id)));
+      $$('figure[data-sesi]', card).forEach(f => f.classList.toggle('is-atas', f.dataset.sesi === s.id));
+      if (moving()) $('.lencana__muka', badge).animate([{ scale: 1.22, rotate: '-9deg' }, { scale: .96, rotate: '2deg', offset: .6 }, { scale: 1, rotate: '0deg' }], { duration: 420, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+      if (!img) return;
+      const home = s === list[0], next = home ? first.src : pic(s.img, +img.getAttribute('width'), +img.getAttribute('height'), 74), load = new Image();
+      wanted = next;
+      load.onload = () => {
+        if (wanted !== next) return; /* another session was chosen while this one was loading */
+        img.src = next;
+        img.alt = home ? first.alt : s.alt;
+        /* The new picture lights up like a print under a lamp. */
+        if (moving()) img.animate([{ filter: 'brightness(1.7) saturate(.5)', scale: 1.05 }, { filter: 'brightness(1) saturate(1)', scale: 1 }], { duration: 700, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+      };
+      load.onerror = () => { if (wanted === next) { img.src = next; img.alt = home ? first.alt : s.alt; } }; /* better a described gap than the wrong picture */
+      load.src = next;
+    };
+    fill(list[0]);
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-sesi-kad]');
+      if (b && b.getAttribute('aria-pressed') !== 'true') fill(list.find(s => s.id === b.dataset.sesiKad), true);
+    });
+  });
+
+  /* The slip tucked into each picture: pull it up to read what is included. */
+  $$('[data-selit]').forEach(slip => {
+    const b = $('button', slip), set = open => { slip.classList.toggle('is-buka', open); b.setAttribute('aria-expanded', String(open)); };
+    b.addEventListener('click', () => set(!slip.classList.contains('is-buka')));
+    slip.addEventListener('keydown', e => { if (e.key === 'Escape' && slip.classList.contains('is-buka')) { e.stopPropagation(); set(false); b.focus(); } });
+  });
+
+  const scrap = (n, k) => Array.from({ length: n }, (_, i) => `<img src="${pic(frames[(i * 7 + k * 2) % frames.length], 208, 148, 55)}" width="208" height="148" loading="lazy" alt="">`).join('');
+  $$('[data-jalur]').forEach((e, k) => { e.innerHTML = scrap(+e.dataset.jalur, k + 1); });
+  $$('[data-kontak]').forEach(e => { e.innerHTML = scrap(24, 5); });
+
+  /* ---------- Team ---------- */
+  $('[data-team]').innerHTML = K.team.map(m => `<li class="pas"><i class="pas__tali" aria-hidden="true"></i><div class="pas__kad" data-tilt>
+    <div class="pas__g"><img src="${pic(m.img, 520, 562)}" width="520" height="562" loading="lazy" alt="${m.alt}"></div>
+    <div class="pas__info"><span class="meterai">${ic(m.type)}</span><h3>${m.name}</h3><p>${m.focus}, ${m.base}</p>
+    <button class="btn btn--garis btn--sm" type="button" data-book-who="${m.id}">Minta ${m.name}</button></div></div></li>`).join('');
+
+  /* ---------- Reviews: a pile of prints, lying face down ---------- */
+  const pile = $('[data-timbun]'), notes = $$('.nota', pile), N = notes.length;
+  let top = 0;
+  /* flying: a print still on its way out. It is already out of reach, and the next one already in reach. */
+  const lay = flying => {
+    notes.forEach((n, i) => {
+      const k = (i - top + N) % N;
+      n.toggleAttribute('inert', k > 0);
+      n.setAttribute('aria-hidden', String(k > 0));
+      n.style.zIndex = n === flying ? 20 : '';
+      if (n === flying) return;
+      n.style.setProperty('--k', k);
+      n.style.setProperty('--mr', [-1, 2.2, -2.8, 3.4, -.6][i % 5] + 'deg');
+      n.style.setProperty('--op', k > 3 ? 0 : 1);
+      n.style.setProperty('--sx', 0);
+    });
+    $('[data-kata-no]').textContent = `${top + 1} daripada ${N}`;
+  };
+  /* The top print slides off to the side, then goes to the bottom of the pile. */
+  const turn = (d, side = d) => {
+    const out = notes[top];
+    clearTimeout(turn.t);
+    top = (top + d + N) % N;
+    if (!moving() || d < 0) { lay(); return; }
+    lay(out);
+    out.style.setProperty('--sx', side * -(pile.offsetWidth * 1.05));
+    turn.t = setTimeout(() => lay(), 260);
+  };
+  $('[data-kata-butang]').addEventListener('click', e => { const b = e.target.closest('[data-kata]'); if (b) turn(+b.dataset.kata); });
+  let drag;
+  pile.addEventListener('pointerdown', e => {
+    const n = e.target.closest('.nota');
+    if (!n || n !== notes[top] || e.button) return;
+    drag = { n, x: e.clientX };
+    n.classList.add('is-heret');
+    n.setPointerCapture(e.pointerId);
+  });
+  pile.addEventListener('pointermove', e => { if (drag) drag.n.style.setProperty('--sx', e.clientX - drag.x); });
+  const letGo = e => {
+    if (!drag) return;
+    const d = e.type === 'pointerup' ? e.clientX - drag.x : 0;
+    drag.n.classList.remove('is-heret');
+    drag = null;
+    if (Math.abs(d) > 70) turn(1, d < 0 ? 1 : -1); else lay();
+  };
+  pile.addEventListener('pointerup', letGo);
+  pile.addEventListener('pointercancel', letGo);
+  lay();
+
+  /* ---------- Booking form ---------- */
+  const form = $('[data-book]');
+  const slip = $('[data-slip]');
+  const done = $('[data-done-msg]');
+  const el = form.elements;
+  $('[data-book-types]').innerHTML = typeKeys.map((t, i) => `<label data-type="${t}"><input type="radio" name="btype" value="${t}"${i ? '' : ' checked'}><span>${ic(t)}${K.types[t].label}</span></label>`).join('');
+  el.who.innerHTML = '<option value="">Sesiapa yang ada</option>' + K.team.map(m => `<option value="${m.id}">${m.name}, ${m.focus.toLowerCase()}</option>`).join('');
+
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  /* Worked out on use, not on load: the page may stay open past midnight. */
+  const setMinDate = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    el.date.min = iso(d);
+  };
+  setMinDate();
+  el.date.addEventListener('focus', setMinDate);
+
+  const session = () => K.sessions.find(s => 's:' + s.id === el.choice.value);
+  const plan = () => {
+    const [k, id, m] = el.choice.value.split(':');
+    return k === 'p' ? { ...K.plans[id], price: K.plans[id][m], video: m === 'video' } : null;
+  };
+  function fillItems(keep) {
+    const type = el.btype.value;
+    el.choice.innerHTML = '<option value="">Belum pasti, bantu saya pilih</option>' +
+      `<optgroup label="Sesi ${K.types[type].label.toLowerCase()}">${K.sessions.filter(s => s.type === type).map(s => `<option value="s:${s.id}">${s.name}, ${rm(s.price)}</option>`).join('')}</optgroup>` +
+      `<optgroup label="Pakej">${Object.entries(K.plans).map(([id, p]) => ['gambar', 'video'].map(m => `<option value="p:${id}:${m}">${p.name}${m === 'video' ? ' dengan video' : ''}, ${rm(p[m])}</option>`).join('')).join('')}</optgroup>`;
+    el.choice.value = keep || '';
+    if (el.choice.selectedIndex < 0) el.choice.value = '';
+    fillPlaces();
+  }
+  function fillPlaces() {
+    const s = session();
+    const keep = el.loc.value;
+    const list = s ? s.places : K.places;
+    el.loc.innerHTML = '<option value="">Pilih kawasan</option>' + list.map(p => `<option>${p}</option>`).join('');
+    el.loc.value = list.includes(keep) ? keep : '';
+  }
+  /* New shoot type: the shutter closes over the old photo and opens on the new one. */
+  const slipImg = $('[data-slip-img]'), slipBox = slipImg.parentElement, blades = $('[data-iris]', slipBox), setIris = K.iris(blades);
+  let wanted = slipImg.src, ready = wanted, snapRaf; /* ready: the last photo that has really decoded */
+  const showReady = () => { if (slipImg.src !== ready) slipImg.src = ready; };
+  function snap() {
+    cancelAnimationFrame(snapRaf);
+    if (!moving()) { showReady(); blades.style.display = 'none'; return; }
+    const t0 = performance.now(), from = blades.style.display === 'block' ? snap.r : 1;
+    blades.style.display = 'block';
+    const tick = t => {
+      const ms = Math.max(0, t - t0);
+      if (ms < 190) snap.r = from * (1 - (ms / 190) ** 2);
+      else { showReady(); snap.r = 1 - (1 - Math.min(1, (ms - 230) / 520)) ** 3; if (ms < 230) snap.r = 0; }
+      setIris(snap.r);
+      if (ms < 750) snapRaf = requestAnimationFrame(tick); else blades.style.display = 'none';
+    };
+    snapRaf = requestAnimationFrame(tick);
+  }
+  function showSlip(src) {
+    if (wanted === src) return;
+    wanted = src;
+    const next = new Image(), go = () => { if (wanted !== src) return; ready = src; if (slipImg.src !== src) snap(); };
+    next.src = src;
+    next.decode().then(go, () => {}); /* a photo that fails to load leaves the old one in place */
+  }
+  function fillSlip() {
+    const s = session(), p = plan(), type = el.btype.value;
+    const d = el.date.value ? new Date(el.date.value + 'T00:00') : null;
+    const who = K.team.find(m => m.id === el.who.value);
+    const out = {
+      type: K.types[type].label,
+      item: s ? s.name : p ? p.name + (p.video ? ' dengan video' : '') : 'Belum pasti',
+      price: s ? rm(s.price) : p ? rm(p.price) : '',
+      date: d && !isNaN(d) ? d.toLocaleDateString('ms-MY', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ', ' + el.time.value.toLowerCase() : '',
+      loc: el.loc.value,
+      who: who ? who.name : 'Sesiapa yang ada',
+      name: el.name.value.trim()
+    };
+    for (const k in out) $(`[data-s="${k}"]`, slip).textContent = out[k];
+    showSlip(pic(s ? s.img : K.types[type].img, 720, 480));
+  }
+
+  const rules = {
+    date: v => !v ? 'Pilih tarikh shoot.' : v < el.date.min ? 'Pilih tarikh mulai esok.' : '',
+    loc: v => v ? '' : 'Pilih kawasan shoot.',
+    name: v => v.trim() ? '' : 'Isi nama awak.',
+    tel: v => !v.trim() ? 'Isi nombor telefon.' : /^(?:\+?60|0)(?:1\d{8,9}|3\d{8}|[4-9]\d{7})$/.test(v.replace(/[\s()-]/g, '')) ? '' : 'Semak nombor ini. Contoh bentuk: 01X-XXX XXXX atau +60 1X-XXX XXXX.'
+  };
+  const check = name => {
+    const msg = rules[name](el[name].value);
+    $('#e-' + name).textContent = msg;
+    el[name].setAttribute('aria-invalid', String(!!msg));
+    return !msg;
+  };
+  Object.keys(rules).forEach(n => {
+    el[n].addEventListener('blur', () => { if (el[n].value) check(n); });
+    el[n].addEventListener('input', () => { if (el[n].getAttribute('aria-invalid') === 'true') check(n); });
+  });
+  const unDone = () => {
+    done.textContent = '';
+    form.parentElement.classList.remove('is-koyak');
+  };
+  form.addEventListener('input', e => {
+    if (e.target.name === 'btype') fillItems(el.choice.value);
+    if (e.target.name === 'choice') fillPlaces();
+    unDone();
+    fillSlip();
+  });
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    setMinDate();
+    const bad = Object.keys(rules).filter(n => !check(n));
+    if (bad.length) { unDone(); el[bad[0]].focus(); return; }
+    // TODO: hantar ke pelayan di sini bila bahagian belakang sudah dibina.
+    done.innerHTML = '<b>Borang lengkap, tetapi belum dihantar.</b>Ini laman contoh, jadi maklumat awak tidak disimpan di mana-mana. Pada laman sebenar, tempahan akan dihantar kepada kami selepas langkah ini.';
+    form.parentElement.classList.add('is-koyak'); /* the receipt comes away from the envelope */
+    snap();
+    done.focus({ preventScroll: true });
+    done.scrollIntoView({ block: 'nearest' });
+  });
+  /* The button is disabled in the HTML so the form can never submit before this handler exists. */
+  $('[data-submit]').disabled = false;
+
+  function book({ type, item, who }) {
+    if (type) $(`input[name="btype"][value="${type}"]`, form).checked = true;
+    fillItems(item !== undefined ? item : el.choice.value);
+    if (who) el.who.value = who;
+    unDone();
+    fillSlip();
+    jump($('#tempah'));
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-book-session], [data-book-plan], [data-book-who]');
+    if (!b) return;
+    const { bookSession, bookPlan, bookWho } = b.dataset;
+    if (bookSession) book({ type: K.sessions.find(s => s.id === bookSession).type, item: 's:' + bookSession });
+    if (bookPlan) book({ item: `p:${bookPlan}:${mode}` });
+    if (bookWho) book({ who: bookWho });
+  });
+
+  /* ---------- Process: five pieces of glass on an optical bench ---------- */
+  const bench = $('[data-bangku]');
+  const NS = 5;
+  const HOW = [ /* half height, bulge of the left and right face, thickness */
+    [150, 34, 8, 30], [138, 20, -16, 22], [104, -20, -18, 54], [128, 14, 30, 26], [142, 30, 22, 28]];
+  K.bench = () => {
+    const small = innerWidth <= 900, W = small ? 600 : 1400, H = small ? 520 : 400, Y = H / 2, k = small ? 1.3 : 1;
+    const xs = small ? [100, 172, 238, 304, 374] : [330, 480, 610, 740, 890], x0 = small ? 24 : 90, xf = small ? 452 : 1190;
+    const gl = xs.map((x, i) => {
+      const [h0, a, b, t] = HOW[i], h = h0 * k;
+      return `<g class="kaca" data-kaca><path d="M${x - t / 2} ${Y - h}Q${x - t / 2 - a * 2} ${Y} ${x - t / 2} ${Y + h}H${x + t / 2}Q${x + t / 2 + b * 2} ${Y} ${x + t / 2} ${Y - h}Z" fill="url(#g-kaca)" stroke="#d7f3e8" stroke-width="1.600"/><path d="M${x - t / 2 - a * .55} ${Y - h * .72}Q${x - t / 2 - a * 1.1} ${Y - h * .2} ${x - t / 2 - a * .8} ${Y + h * .12}" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".75" fill="none"/><rect x="${x - t / 2 - 7}" y="${Y - h - 17}" width="${t + 14}" height="19" rx="3" fill="url(#g-logam)"/><rect x="${x - t / 2 - 7}" y="${Y + h - 2}" width="${t + 14}" height="19" rx="3" fill="url(#g-logam)"/></g>`;
+    }).join('');
+    const pw = small ? 138 : 230, ph = small ? 250 : 310, img = id => `x="${xf}" y="${Y - ph / 2}" width="${pw}" height="${ph}" preserveAspectRatio="xMidYMid slice" href="https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&crop=focalpoint&fp-x=.62&fp-y=.5&fp-z=1.5&w=500&h=674&q=72${id}"`;
+    bench.innerHTML = `<svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="g-kaca" x1="0" x2="1"><stop offset="0" stop-color="#b8f1dd" stop-opacity=".5"/><stop offset=".5" stop-color="#8fd8c1" stop-opacity=".14"/><stop offset="1" stop-color="#ffc39a" stop-opacity=".38"/></linearGradient></defs>
+      <path d="M0 ${Y}H${W}" stroke="#fff" stroke-width="1" stroke-dasharray="14 6 2 6" opacity=".35"/>
+      <g data-sinar fill="none" stroke-width="2"></g>
+      <circle cx="${x0}" cy="${Y}" r="${small ? 9 : 13}" fill="#ff7a2e"/><circle cx="${x0}" cy="${Y}" r="${small ? 20 : 32}" fill="#ff7a2e" opacity=".22"/>
+      ${gl}
+      <rect x="${xf - 7}" y="${Y - ph / 2 - 7}" width="${pw + 14}" height="${ph + 14}" rx="4" fill="#fbfbf7"/><image ${img('&blur=160')}/><image data-jelas ${img('')}/></svg>`;
+    const rays = $('[data-sinar]', bench), clear = $('[data-jelas]', bench), glass = $$('[data-kaca]', bench);
+    const heights = [[-96, -88, -60, -66, -78], [-52, -48, -33, -36, -42], [0, 0, 0, 0, 0], [52, 48, 33, 36, 42], [96, 88, 60, 66, 78]], cols = ['#ffd2ad', '#ff9a5c', '#fff3e4', '#9fe3cc', '#d7f3e8'];
+    rays.innerHTML = cols.map(c => `<path stroke="${c}" opacity=".85"/>`).join('');
+    const paths = $$('path', rays), sensor = [-60, -30, 0, 30, 60].map(v => v * (small ? 1.5 : 1.7));
+    /* p: how many pieces of glass are in place, 0 to 5. Missing glass = the light runs on and misses the frame. */
+    return p => {
+      glass.forEach((g, i) => { const q = Math.min(1, Math.max(0, p - i)), e = 1 - (1 - q) ** 3; g.setAttribute('transform', `translate(0 ${((e - 1) * 90).toFixed(1)})`); g.setAttribute('opacity', Math.min(1, q * 2.5).toFixed(2)); });
+      paths.forEach((path, j) => {
+        const h = heights[j].map(v => v * k), pts = [[x0, 0]];
+        let slope = h[0] / (xs[0] - x0);
+        xs.forEach((x, i) => {
+          const q = Math.min(1, Math.max(0, p - i)), [px, py] = pts[pts.length - 1];
+          const free = py + slope * (x - px), y = free + (h[i] - free) * q;
+          pts.push([x, y]);
+          const to = i < 4 ? (h[i + 1] - y) / (xs[i + 1] - x) : (sensor[j] - y) / (xf - x);
+          slope += (to - slope) * q;
+        });
+        const [lx, ly] = pts[5];
+        pts.push([xf - 7, ly + slope * (xf - 7 - lx)]);
+        path.setAttribute('d', 'M' + pts.map(([x, y]) => `${x} ${(Y + y).toFixed(1)}`).join('L'));
+      });
+      clear.setAttribute('opacity', Math.max(0, (p - 1) / 4) ** 1.6);
+    };
+  };
+  let setBench = K.bench();
+  setBench(NS);
+  K.setBench = p => setBench(p);
+  let wide = innerWidth > 900;
+  addEventListener('resize', () => { if (innerWidth > 900 === wide) return; wide = !wide; setBench = K.bench(); setBench(K.benchNow ?? NS); });
+
+  /* Motion switched off while something is still moving: settle on the final state at once. */
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', m => {
+    if (!m.matches) return;
+    if (K.untilt) K.untilt();
+    clearTimeout(turn.t);
+    lay();
+    $$('[data-price]').forEach(x => { cancelAnimationFrame(x._raf); if (x._to) x.textContent = rm(x._to); });
+    cancelAnimationFrame(snapRaf);
+    blades.style.display = 'none';
+    showReady();
+  });
+
+  fillItems();
+  fillSlip();
+  render();
+})();
