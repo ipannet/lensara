@@ -31,17 +31,22 @@
   const header = $('[data-header]');
   const menu = $('[data-menu]');
   const menuBtn = $('[data-menu-btn]');
+  const narrow = matchMedia('(max-width: 900px)');
   const setMenu = open => {
     menu.classList.toggle('is-open', open);
+    menu.inert = narrow.matches && !open; /* out of the Tab order at once, not when the blind has finished going up */
     menuBtn.setAttribute('aria-expanded', String(open));
     $('[data-menu-label]').textContent = open ? 'Tutup menu' : 'Buka menu';
   };
   function closeMenu() { setMenu(false); }
+  closeMenu();
+  narrow.addEventListener('change', closeMenu);
   menuBtn.addEventListener('click', () => {
     const open = !menu.classList.contains('is-open');
     setMenu(open);
     if (open) $('a', menu).focus({ preventScroll: true });
   });
+  header.addEventListener('click', e => { if (e.target === header) closeMenu(); }); /* the dimmed page belongs to the header */
   header.addEventListener('focusout', e => { if (e.relatedTarget && !header.contains(e.relatedTarget)) closeMenu(); });
   document.addEventListener('click', e => { if (!header.contains(e.target)) closeMenu(); });
 
@@ -91,9 +96,13 @@
       <circle cx="0" cy="-242" r="8" fill="#ff7a2e"/>`;
     let g, opened = 0;
     lens.layout = () => {
-      const W = stage.clientWidth, H = stage.clientHeight, D = body.offsetWidth, tall = W <= 900 && H > W;
+      const W = stage.clientWidth, H = stage.clientHeight, tall = W <= 900 && H > W;
+      /* On a phone the lens takes the room between the header and the heading, whatever the text needs, and never touches either. */
+      const head = header.offsetHeight, room = $('h1', stage).offsetTop - head;
+      if (tall) body.style.setProperty('--D', Math.max(120, Math.min(W * .84, H * .42, room - 54)).toFixed(0) + 'px'); else body.style.removeProperty('--D');
+      const D = body.offsetWidth;
       const low = !tall && W <= 900;
-      g = { W, H, D, d: D * .69, x0: W * (tall ? .4 : low ? .24 : .28), y: tall ? Math.min(H * .33, 76 + D / 2) : H * (low ? .56 : .53) };
+      g = { W, H, D, d: D * .69, x0: tall ? Math.max(W * .4, D / 2 + 16) : W * (low ? .24 : .28), y: tall ? head + room / 2 : H * (low ? .56 : .53) };
       if (img.src !== sharp.currentSrc && sharp.currentSrc) img.src = sharp.currentSrc;
       img.style.width = W + 'px';
       img.style.height = H + 'px';
@@ -114,7 +123,8 @@
     iris(1);
     lens.layout();
     sharp.addEventListener('load', lens.layout);
-    new ResizeObserver(lens.layout).observe(stage);
+    const fit = new ResizeObserver(() => lens.layout());
+    [stage, ...$('[data-hero-text]').children].forEach(e => fit.observe(e));
     /* The blades open once, when the photo is ready. */
     const wake = () => {
       if (opened++) return;
@@ -163,9 +173,9 @@
   const middle = el => el.offsetLeft + el.offsetWidth / 2 - rel.clientWidth / 2;
   let at = 0, goal = 0; /* the thing in the middle now, and the one the table is moving to */
   K.slide = left => rel.scrollTo({ left, behavior: 'instant' }); /* motion.js makes this smooth */
-  const show = (i, now) => {
+  const show = (i, now, thrown) => {
     goal = Math.min(things.length - 1, Math.max(0, i));
-    if (K.toThing) K.toThing(goal); else K.slide(middle(things[goal]), now);
+    if (K.toThing) K.toThing(goal, thrown); else K.slide(middle(things[goal]), now);
   };
   K.middle = i => middle(things[i]);
   K.goalNow = () => goal;
@@ -189,18 +199,27 @@
     if (i >= 0 && e.target.matches(':focus-visible')) show(i);
   });
   /* Click or tap a thing that peeks in from the side. */
-  let pull = null, dragged = false;
+  let pull = null, dragged = false, swipe = null, quiet;
   rel.addEventListener('click', e => {
     const i = things.indexOf(e.target.closest('[data-benda]'));
     if (!dragged && i >= 0 && i !== at && !e.target.closest('button')) show(i);
   });
   /* A swipe that began on a button must not press it. (detail 0 = keyboard) */
   rel.addEventListener('click', e => { if (dragged && e.detail) { e.preventDefault(); e.stopPropagation(); } }, true);
-  /* Mouse: drag the table. */
+  /* Let go after pulling d px: on to the next thing, or further after a long pull. */
+  const land = (was, d, page) => {
+    rel.style.translate = '';
+    /* A nudge while the page is still on its way to the table, or already past it: the page stays where it is. */
+    if (K.toThing && Math.abs(d) <= 45 && K.offTable(page)) { rel.classList.remove('is-geser'); return; }
+    const n = Math.abs(d) > 45 ? Math.max(1, Math.round(Math.abs(d) / Math.abs(middle(things[1]) - middle(things[0])))) : 0;
+    show(was + Math.sign(d) * n, false, true);
+  };
+  /* Mouse: drag the table. It may start on a button; only a click presses it. */
   rel.addEventListener('pointerdown', e => {
     dragged = false;
-    if ((e.pointerType !== 'mouse' && !K.toThing) || e.button || (e.pointerType === 'mouse' && e.target.closest('button'))) return; /* a finger may start its swipe on a button */
-    pull = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', from: rel.scrollLeft, page: K.toThing ? K.pageNow() : scrollY, was: at, moved: 0 };
+    if (swipe && !swipe.done) { swipe.done = true; rel.style.translate = ''; rel.classList.remove('is-geser', 'is-heret'); } /* the hand takes over from the touchpad */
+    if ((e.pointerType !== 'mouse' && !K.toThing) || e.button) return;
+    pull = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', left: rel.scrollLeft, page: scrollY, was: at, moved: 0 };
   });
   addEventListener('pointermove', e => {
     if (!pull) return;
@@ -213,26 +232,54 @@
     }
     if (Math.abs(pull.moved) < 5) return;
     rel.classList.add('is-geser', 'is-heret');
-    if (K.toThing) K.dragThings(pull.page, pull.moved); else rel.scrollLeft = pull.from - pull.moved;
+    if (K.toThing) K.dragThings(pull, pull.moved); else rel.scrollLeft = pull.left - pull.moved;
   });
   const release = e => {
     if (!pull) return;
-    const d = e.type === 'pointerup' ? e.clientX - pull.x : pull.moved, start = pull.from, first = pull.was; /* where it is let go decides, not the last move seen */
-    const taken = e.type === 'pointercancel' || (pull.touch && !rel.classList.contains('is-heret')); /* the browser took over, or it was a tap */
+    const d = e.type === 'pointerup' ? e.clientX - pull.x : pull.moved, start = pull.left, first = pull.was; /* where it is let go decides, not the last move seen */
+    const held = rel.classList.contains('is-heret'), page = pull.page; /* not held: it was a click or a tap */
     pull = null;
     rel.classList.remove('is-heret');
-    if (Math.abs(d) < 5 || taken) {
-      rel.classList.remove('is-geser');
-      return;
-    }
+    if (!held) { rel.classList.remove('is-geser'); return; }
     dragged = true;
     const was = K.toThing ? first : things.reduce((a, t, k) => (Math.abs(middle(t) - start) < Math.abs(middle(things[a]) - start) ? k : a), 0);
-    show(Math.abs(d) > 45 ? was + (d > 0 ? 1 : -1) : was);
-    if (!moving()) rel.classList.remove('is-geser');
+    const on = () => { land(was, e.type === 'pointercancel' ? 0 : d, page); if (!moving()) rel.classList.remove('is-geser'); };
+    /* For a finger, touchend comes right after pointerup, and Lenis stops every move when it sees one. So the move starts after it. */
+    if (e.pointerType === 'mouse') on(); else setTimeout(on);
   };
   addEventListener('pointerup', release);
   addEventListener('pointercancel', release);
   rel.addEventListener('dragstart', e => e.preventDefault());
+  /* Touchpad: two fingers sideways pull the table too, and so does Shift with the wheel. Only here; up and down still scroll the page.
+     (Where the table is not pinned it is a plain sideways scroller and the browser does this.) */
+  const swiped = () => {
+    if (!swipe || swipe.done) return;
+    swipe.done = true;
+    rel.classList.remove('is-heret');
+    land(swipe.was, swipe.sum, swipe.page);
+  };
+  rel.closest('.meja__stage').addEventListener('wheel', e => {
+    const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? rel.clientWidth : 1, turned = e.shiftKey && !e.deltaX; /* some browsers leave Shift and wheel on the vertical axis */
+    const dx = (turned ? e.deltaY : e.deltaX) * unit, dy = turned ? 0 : e.deltaY * unit, a = Math.abs(dx);
+    if (!K.toThing || e.ctrlKey || pull || a <= Math.abs(dy) * 1.2) return;
+    e.preventDefault();
+    e.stopPropagation();
+    clearTimeout(quiet);
+    quiet = setTimeout(() => { swiped(); swipe = null; }, 130);
+    const move = e.shiftKey ? dx : -dx; /* Shift and wheel down = the next thing, like the page */
+    /* A touchpad keeps sending ever smaller steps after the fingers have left. Those belong to the swipe that is over. */
+    /* Speed, not size: a busy browser hands over several steps as one. */
+    const v = a * 16 / Math.max(16, swipe ? e.timeStamp - swipe.time : 16);
+    if (swipe) swipe.time = e.timeStamp;
+    if (swipe && swipe.done && v <= swipe.last * 1.6 + 8 && (move > 0 === swipe.sum > 0 || v < 6)) { swipe.last = v; return; }
+    if (!swipe || swipe.done) swipe = { left: rel.scrollLeft, page: scrollY, was: rel.classList.contains('is-geser') ? goal : at, sum: 0, peak: 0, time: e.timeStamp };
+    swipe.sum += move;
+    swipe.peak = Math.max(swipe.peak, v);
+    swipe.last = v;
+    rel.classList.add('is-geser', 'is-heret');
+    K.dragThings(swipe, swipe.sum);
+    if (Math.abs(swipe.sum) > 90 && v < swipe.peak * .45) swiped();
+  }, { passive: false });
 
   /* ---------- Out of focus lights ---------- */
   /* Kept to the side where there is no text. */
@@ -301,7 +348,7 @@
   const side = $('[data-sisi]'), small = matchMedia('(max-width: 900px)');
   const thumb = s => pic(s.img, 168, 112, 66);
   const large = s => pic(s.img, 1100, 825, 76);
-  const rowHTML = s => `<li data-type="${s.type}"><label class="baris"><input type="radio" name="sesi" value="${s.id}"><img src="${thumb(s)}" width="56" height="38" loading="lazy" alt="">
+  const rowHTML = s => `<li data-type="${s.type}"><label class="baris"><input type="radio" name="sesi" value="${s.id}"><img src="${thumb(s)}" width="56" height="38" loading="lazy" alt=""><i class="baris__cap" aria-hidden="true"></i>
     <span class="baris__n">${s.name}</span><span class="baris__j">${s.hours}</span><span class="baris__h">${rm(s.price)}<svg viewBox="0 0 120 44" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M20 9C48 1 104 1 114 17c8 15-28 24-58 24C24 41 3 34 5 21 7 9 38 4 74 5"/></svg></span></label></li>`;
   const print = document.createElement('div');
   print.className = 'cetakan';
@@ -332,7 +379,8 @@
     if (chosen !== id) {
       const from = !chosen || quiet ? 0 : order(id) > order(chosen) ? -1 : 1;
       chosen = id;
-      $('[data-j]', print).innerHTML = ic(s.type) + K.types[s.type].label;
+      print.dataset.type = s.type;
+      $('[data-j]', print).innerHTML = `${ic(s.type)}<span>Pilihan awak: ${K.types[s.type].label.toLowerCase()}</span>`;
       $('[data-n]', print).textContent = s.name;
       $('[data-m]', print).innerHTML = ic('masa') + s.hours;
       $('[data-k]', print).innerHTML = ic('kawasan') + (s.places.length === K.places.length ? 'Semua kawasan' : s.places.join(', '));
@@ -343,6 +391,7 @@
       overlay(s, from);
     }
     place();
+    if (!quiet && small.matches && moving()) print.animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 600, easing: 'cubic-bezier(.77, 0, .175, 1)' });
     /* The picture may have closed above this line: keep the line under the finger. */
     const moved = row.getBoundingClientRect().top - top;
     if (!quiet && small.matches && Math.abs(moved) > 1) { const y = scrollY + moved; K.lenis ? K.lenis.scrollTo(y, { immediate: true, force: true }) : scrollTo({ top: y, behavior: 'instant' }); }
@@ -432,7 +481,7 @@
   const frames = K.sessions.map(s => s.img);
   $$('[data-gulung]').forEach((g, k) => {
     const f = $('.gulung__filem', g);
-    f.innerHTML = `<div class="filem">${Array.from({ length: +g.dataset.gulung }, (_, i) => `<span><img src="${pic(frames[(i * 5 + k * 3) % frames.length], 150, 183, 60)}" width="150" height="183" loading="lazy" alt=""></span>`).join('')}</div>`;
+    f.innerHTML = `<b class="gulung__bayang"></b><div class="filem"><div class="filem__jalur"><i></i>${Array.from({ length: +g.dataset.gulung }, (_, i) => `<span><img src="${pic(frames[(i * 5 + k * 3) % frames.length], 150, 183, 60)}" width="150" height="183" loading="lazy" alt=""></span>`).join('')}</div></div>`;
   });
 
   /* ---------- Things lying about on the table ---------- */
@@ -456,7 +505,18 @@
       $('[data-kawasan]', card).innerHTML = K.places.map(p => (s.places.includes(p) ? `<li>${ic('kawasan')}${SHORT_PLACE[p] || p}</li>` : `<li class="tiada"><s>${SHORT_PLACE[p] || p}</s><span class="sr"> tidak ditawarkan</span></li>`)).join('');
       if (!byHand) return;
       $$('button', box).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sesiKad === s.id)));
-      $$('figure[data-sesi]', card).forEach(f => f.classList.toggle('is-atas', f.dataset.sesi === s.id));
+      /* The photo of the chosen session takes the large window of the frame. */
+      const windows = $$('figure[data-sesi]', card);
+      windows.forEach(f => {
+        const big = f.dataset.sesi === s.id;
+        if (f.classList.contains('is-atas') === big) return;
+        f.classList.toggle('is-atas', big);
+        if (!moving()) return;
+        /* The photo that was here stays underneath until the new one has covered it. */
+        const was = windows.find(x => x !== f), turn = f._giliran = {}, done = () => { if (f._giliran === turn) f.style.backgroundImage = ''; }; /* only the latest change may clear it */
+        f.style.backgroundImage = `url("${$('img', was).src}")`;
+        $('img', f).animate([{ clipPath: 'inset(0 100% 0 0)', transform: 'translateX(-14%)' }, { clipPath: 'inset(0)', transform: 'none' }], { duration: big ? 760 : 520, easing: 'cubic-bezier(.77, 0, .175, 1)' }).finished.then(done, done);
+      });
       if (moving()) $('.lencana__muka', badge).animate([{ scale: 1.22, rotate: '-9deg' }, { scale: .96, rotate: '2deg', offset: .6 }, { scale: 1, rotate: '0deg' }], { duration: 420, easing: 'cubic-bezier(.23, 1, .32, 1)' });
       if (!img) return;
       const home = s === list[0], next = home ? first.src : pic(s.img, +img.getAttribute('width'), +img.getAttribute('height'), 74), load = new Image();
@@ -478,11 +538,13 @@
     });
   });
 
-  /* The slip tucked into each picture: pull it up to read what is included. */
-  $$('[data-selit]').forEach(slip => {
-    const b = $('button', slip), set = open => { slip.classList.toggle('is-buka', open); b.setAttribute('aria-expanded', String(open)); };
-    b.addEventListener('click', () => set(!slip.classList.contains('is-buka')));
-    slip.addEventListener('keydown', e => { if (e.key === 'Escape' && slip.classList.contains('is-buka')) { e.stopPropagation(); set(false); b.focus(); } });
+  /* On small screens "Apa yang termasuk" trades places with the price, inside the card. */
+  const shares = matchMedia('(max-width: 900px), (max-height: 820px)');
+  $$('[data-termasuk]').forEach(b => {
+    const box = b.closest('.benda__isi'), set = open => { box.classList.toggle('is-buka', open); b.setAttribute('aria-expanded', String(open)); $$('.pilihan, .btn--garis', box).forEach(e => { e.inert = open; }); };
+    shares.addEventListener('change', () => set(false));
+    b.addEventListener('click', () => set(!box.classList.contains('is-buka')));
+    box.addEventListener('keydown', e => { if (e.key === 'Escape' && box.classList.contains('is-buka')) { e.stopPropagation(); set(false); b.focus(); } });
   });
 
   const scrap = (n, k) => Array.from({ length: n }, (_, i) => `<img src="${pic(frames[(i * 7 + k * 2) % frames.length], 208, 148, 55)}" width="208" height="148" loading="lazy" alt="">`).join('');
@@ -747,4 +809,30 @@
   fillItems();
   fillSlip();
   render();
+
+  /* ---------- Menu on a phone: each link says what is behind it, counted from the page itself ---------- */
+  const behind = { '#portfolio': `${K.folio.length} gambar`, '#sesi': `dari ${rm(byPrice[0].price)}`, '#cara': `${$$('.langkah li').length} langkah`, '#pakej': `dari ${$('[data-price]').textContent}`, '#soalan': `${$$('.soal details').length} jawapan` };
+  navLinks.forEach((a, i) => { a.style.setProperty('--i', i); a.insertAdjacentHTML('beforeend', ` <small>${behind[a.hash]}</small>`); });
+
+  /* ---------- Questions: the open card folds up while the next one folds out ---------- */
+  const faqs = $$('.soal details'), TURN = { duration: 620, easing: 'cubic-bezier(.77, 0, .175, 1)' };
+  const isOpen = d => d.open && !d.classList.contains('is-tutup');
+  const fold = (d, open) => {
+    if (isOpen(d) === open) return;
+    const p = $('p', d), now = d._lipat ? p.offsetHeight : open ? 0 : p.offsetHeight;
+    if (d._lipat) d._lipat.cancel();
+    d.open = true;
+    d.classList.toggle('is-tutup', !open);
+    const end = () => { d._lipat = null; if (!open) d.open = false; d.classList.remove('is-tutup'); document.dispatchEvent(new CustomEvent('lensara:layout')); };
+    if (!moving()) { end(); return; }
+    const full = p.offsetHeight, gap = getComputedStyle(p).paddingBottom, shut = { height: '0px', paddingBottom: '0px', color: 'transparent' }, wide = { height: full + 'px', paddingBottom: gap, color: getComputedStyle(p).color };
+    p.style.overflow = 'hidden';
+    const a = d._lipat = p.animate(open ? [{ ...shut, height: now + 'px' }, { color: 'transparent', offset: .35 }, wide] : [{ ...wide, height: now + 'px' }, { color: 'transparent', offset: .5 }, shut], TURN);
+    a.onfinish = () => { p.style.overflow = ''; end(); };
+  };
+  faqs.forEach(d => {
+    d.removeAttribute('name'); /* one at a time is kept here, so both can move together */
+    $('summary', d).addEventListener('click', e => { e.preventDefault(); const open = !isOpen(d); faqs.forEach(x => fold(x, x === d && open)); });
+  });
+  $$('select').forEach(s => s.setAttribute('data-lenis-prevent', '')); /* its list scrolls by itself */
 })();

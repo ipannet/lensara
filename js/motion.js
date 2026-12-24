@@ -139,6 +139,7 @@
     /* Speeds up, runs evenly, slows down, so the middle of the move is not a rush. */
     const RAMP = .3, SPAN = 2 * RAMP * (1 - RAMP);
     const travel = t => (t < RAMP ? t * t / SPAN : t > 1 - RAMP ? 1 - (1 - t) ** 2 / SPAN : (t - RAMP / 2) / (1 - RAMP));
+    const untravel = f => (f < RAMP * RAMP / SPAN ? Math.sqrt(f * SPAN) : f > 1 - RAMP * RAMP / SPAN ? 1 - Math.sqrt((1 - f) * SPAN) : f * (1 - RAMP) + RAMP / 2);
     /* Where the reader is on the table, written down while the layout is still the one it was measured in,
        so a new screen size (or pinning that starts or stops) can bring them back to the same thing. */
     let step = 1, on = false, seen = null, sig = '';
@@ -169,10 +170,10 @@
       const place = () => { measure(); if (on) at(turn()); };
       /* The table does not jump with every notch of the wheel: it follows with some weight, never faster than the eye can. */
       const follow = (_, dt) => {
-        if (!on) return;
+        if (!on || rel.classList.contains('is-heret')) return; /* in the hand: drag() places it */
         const g = turn(), d = g - shown;
         if (!d) return;
-        if (!st || !st.isActive || Math.abs(d) < .0006 || rel.classList.contains('is-heret')) { at(g); return; }
+        if (!st || !st.isActive || Math.abs(d) < .0006) { at(g); return; }
         const sec = Math.min(.05, dt / 1000), top = (rel.classList.contains('is-geser') ? 2.6 : FAST * Math.max(1, Math.abs(d) * 1.4)) * sec; /* far behind: catch up, so the last thing is seen before the table lets go */
         at(shown + Math.max(-top, Math.min(top, d * (1 - Math.exp(-sec / LAG)))));
       };
@@ -187,11 +188,29 @@
         if (on && glide && glide.isActive()) { glide.kill(); rel.classList.remove('is-geser'); }
         K.toThing = on ? to : null;
         K.dragThings = on ? drag : null;
-        K.pageNow = () => y0() + shown * step; /* where the page would be for what is on the table now; the table may still be catching up */
+        K.offTable = page => { const top = y0(); return page < top - 2 || page > top + last * step + 2; };
       };
-      const go = (y, now, done, sec) => { if (K.lenis) K.lenis.scrollTo(y, now ? { immediate: true } : { duration: sec || Math.min(1.9, 1 + Math.abs(y - scrollY) / step * .22), easing: t => (t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2), onComplete: done }); else scrollTo(0, y); };
-      function to(i) { target = i; rel.classList.add('is-geser'); go(y0() + i * step + 1, false, () => { if (target === i) rel.classList.remove('is-geser'); }); }
-      function drag(from, d) { go(clamp(from + d / rel.clientWidth * step * 1.6, y0(), y0() + last * step), true); }
+      const go = (y, now, done, sec, ease = t => (t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2)) => { if (K.lenis) K.lenis.scrollTo(y, now ? { immediate: true } : { duration: sec || Math.min(1.9, 1 + Math.abs(y - scrollY) / step * .22), easing: ease, onComplete: done }); else { scrollTo(0, y); if (done) done(); } };
+      /* let go of by hand: it carries on at once and slows down, instead of starting from rest */
+      function to(i, thrown) { target = i; rel.classList.add('is-geser'); go(y0() + i * step + 1, false, () => { if (target === i) rel.classList.remove('is-geser'); }, thrown && .85, thrown ? t => 1 - (1 - t) ** 3 : undefined); }
+      /* The turn that puts the row exactly at x: the opposite of at(). */
+      const turnAt = x => {
+        for (let i = 0; i < last; i++) {
+          const f = (x - middle(i)) / (middle(i + 1) - middle(i));
+          if (f <= 0) return i;
+          if (f < 1) return i + REST + untravel(f) * (1 - 2 * REST);
+        }
+        return last;
+      };
+      /* The row stays under the hand, pixel for pixel; the page follows along behind it. Past either end it gives a little. */
+      function drag(from, d) {
+        const x = from.left - d, a = Math.min(middle(0), middle(last)), b = Math.max(middle(0), middle(last)), inside = clamp(x, a, b), g = turnAt(inside), top = y0();
+        rel.style.translate = inside === x ? '' : `${((inside - x) * 60 / (Math.abs(inside - x) + 260)).toFixed(1)}px 0`;
+        at(g);
+        /* Usually only the page behind the pinned table moves. Caught before the table has settled at the top of the screen, it is brought there bit by bit. */
+        const goal = top + g * step + 1, k = from.page < top || from.page > top + last * step ? Math.min(1, Math.abs(d) / 260) : 1;
+        go(from.page + (goal - from.page) * k, true);
+      }
       const before = () => {
         const turned = screenNow() !== sig, g = known();
         keep = g === null ? null : { g: rel.classList.contains('is-geser') && on ? target : turned ? Math.round(g) : g, was: on, turned };
@@ -212,7 +231,8 @@
       };
       /* Stopped between two things: finish the move, so nothing is left cut in half. */
       const settle = () => {
-        if (!on || rel.classList.contains('is-heret')) return;
+        /* A busy computer can pause a long move for a moment. That is not the end of the scroll: leave the move alone. */
+        if (!on || rel.classList.contains('is-heret') || (K.lenis && K.lenis.isScrolling === 'smooth')) return;
         rel.classList.remove('is-geser');
         const g = (scrollY - y0()) / step, f = g - Math.floor(g);
         if (K.lenis && fine.matches && g > 0 && g < last && f > REST + .04 && f < 1 - REST - .04) go(y0() + Math.round(g) * step + 1, false, null, .75);
@@ -251,7 +271,7 @@
       if (!glide || !glide.isActive()) return;
       glide.kill();
       /* A mouse drag keeps the snap points off until it ends (ui.js), so the table does not jump when caught mid-way. */
-      if (!e || e.pointerType !== 'mouse' || e.button || e.target.closest('button')) rel.classList.remove('is-geser');
+      if (!e || e.pointerType !== 'mouse' || e.button) rel.classList.remove('is-geser');
     };
     rel.addEventListener('pointerdown', stop);
     return () => {
@@ -356,10 +376,38 @@
 
   /* 8. Plans: film pulled out of the canister. */
   run(OK + ' and (min-width: 901px)', 'film', () => {
+    const undo = [];
     $$('[data-gulung]').forEach(g => {
-      gsap.fromTo($('.filem', g), { '--b': 0 }, { '--b': 1, ease: 'power1.out', scrollTrigger: { trigger: g, start: 'top 84%', end: 'top 34%', scrub: .25 } });
-      gsap.fromTo($('.gulung__tin', g), { rotation: -16 }, { rotation: 0, ease: 'power1.out', scrollTrigger: { trigger: g, start: 'top 84%', end: 'top 34%', scrub: .25 } });
+      const film = $('.filem__jalur', g), tin = $('.gulung__tin', g), shade = $('.gulung__bayang', g), parts = $$('i, span', film), s = { p: 0 };
+      let x = [], w = [], len = 1, r = 1, turned = '';
+      const put = (el, t) => { if (el._t !== t) { el._t = t; el.style.transform = t; } };
+      const measure = () => { x = parts.map(e => e.offsetLeft); len = film.offsetWidth; w = x.map((v, i) => (i < x.length - 1 ? x[i + 1] : len) - v); r = tin.clientWidth * 47 / 120; };
+      /* The whole strip moves out through the slit, the last frame first. Its free end is still curled from being wound up,
+         and lies down as the strip gets longer. The can turns by as much as the film that left it. */
+      const lay = () => {
+        const out = s.p * len, reach = w[1] * 3, left = clamp((s.p - .5) / .5), curl = 1.25 * (1 - left * left * (3 - 2 * left)), back = len - out;
+        let X = x[0] - back, Z = 0;
+        put(film, `translate3d(${(-back).toFixed(2)}px, 0, 0)`); /* the flat part moves as one piece; only the curled end is placed frame by frame */
+        parts.forEach((el, i) => {
+          const a = x[i] - back, mid = a + w[i] / 2, t = mid > 0 ? curl * clamp(1 - (out - mid) / reach) ** 2 * clamp(mid / w[1]) : 0;
+          put(el, t || Z ? `translate3d(${(X - a).toFixed(2)}px, 0, ${Z.toFixed(2)}px) rotateY(${(-t).toFixed(4)}rad)` : '');
+          const dark = (Math.sin(t) * .5).toFixed(2);
+          if (el._g !== dark) { el._g = dark; el.style.setProperty('--g', dark); }
+          X += w[i] * Math.cos(t);
+          Z += w[i] * Math.sin(t);
+        });
+        put(shade, `scaleX(${Math.max(0, X / len).toFixed(4)})`);
+        const turn = ((out - len) / r * .5).toFixed(2) + 'rad';
+        if (turn !== turned) tin.style.setProperty('--putar', turned = turn);
+      };
+      measure();
+      lay();
+      const size = new ResizeObserver(() => { measure(); lay(); });
+      size.observe(film);
+      gsap.to(s, { p: 1, ease: 'sine.out', onUpdate: lay, scrollTrigger: { trigger: g, start: 'top 88%', end: 'top 24%', scrub: .5 } });
+      undo.push(() => { size.disconnect(); [film, ...parts, shade].forEach(el => { el.style.transform = ''; el.style.removeProperty('--g'); el._g = el._t = undefined; }); tin.style.removeProperty('--putar'); });
     });
+    return () => undo.forEach(f => f());
   });
 
   /* 9. Passes swing on their lanyards when they come in, and when the pointer brushes past. */
