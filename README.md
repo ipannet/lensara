@@ -23,6 +23,8 @@ Klik dua kali `index.html`. Tiada pemasangan diperlukan, tetapi gambar dan fon p
 | `js/ui.js` | Senarai harga, kad, borang dan ulasan |
 | `js/motion.js` | Animasi scroll |
 | `css/style.css` | Rupa laman |
+| `urusan/` | Halaman pengurus: log masuk (`akses.js`), ayat dan susunan (`aturan.js`), paparan dan tindakan (`urusan.js`) |
+| `_headers` | Arahan keselamatan Cloudflare Pages untuk halaman pengurus |
 
 ## Kredit
 
