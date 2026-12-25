@@ -122,7 +122,7 @@
           if (t.tarikh >= hariIni() && !t.pilihan) return 'Bincang dengannya, kemudian pilih sesi di sini.';
           if (!sahkanBoleh(t).length) return `${t.minta_jurugambar && !t.boleh_ganti ? `Pelanggan hanya mahu ${juru(t.minta_jurugambar)}. ` : ''}Cadangkan tarikh lain kepada pelanggan, dan tukar di sini selepas dia setuju.`;
           return `Selepas disahkan, tarikh ditahan ${hadDekat(t) ? `sampai ${saat(hadDekat(t))} sahaja` : `${T.tahan_hari} hari`} sementara menunggu deposit ${rm(t.deposit)}.`;
-        case 'tunggu_deposit': return Date.parse(t.tahan_hingga) <= kini() ? 'Deposit yang lewat masih boleh diterima selagi tarikhnya belum diambil orang lain.' : `Tarikh ditahan sampai ${saat(t.tahan_hingga)}. Semak bank, kemudian rekod di sini.`;
+        case 'tunggu_deposit': return Date.parse(t.tahan_hingga) <= kini() ? 'Deposit yang lewat masih boleh diterima selagi tarikhnya belum diambil orang lain.' : 'Semak bank, kemudian rekod di sini.'; /* tarikh tahanan sudah disebut oleh arahan() */
         case 'dikunci': return lepas(t) ? 'Tandakan supaya kerja sunting boleh bermula.' : `Tarikh ini milik ${t.nama}. Selepas ${tarikh(akhir(t))}, tandakan di sini bahawa shoot sudah selesai.`;
         case 'sudah_shoot': return 'Tandakan apabila gambar mula disunting.';
         case 'menyunting': return 'Tampal pautan muat turun apabila gambar siap.';

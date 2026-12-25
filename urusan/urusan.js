@@ -42,8 +42,6 @@
   const cap = t => { const { kosong, ...x } = t || {}; return JSON.stringify(x); };
   const lapangan = t => JSON.stringify(t?.kosong);
   const kerja = t => JSON.stringify(t ? [A.arahan(t), A.ayat(t)] : ''); /* berubah juga ikut masa: tempoh tamat, hari shoot berlalu */
-  const gambar = t => { const [k, id] = (t.pilihan || '').split(':'); return (k === 's' && K.sessions.find(x => x.id === id)?.img) || K.types[t.jenis].img; };
-  const foto = t => `<span class="slaid__foto"><img src="https://images.unsplash.com/photo-${gambar(t)}?auto=format&fit=crop&w=336&h=252&q=65" width="112" height="84" alt=""></span>`;
 
   /* ---------- Data ---------- */
   /* Jawapan yang lambat tidak boleh menimpa jawapan yang lebih baharu. */
@@ -123,10 +121,10 @@
 
   /* ---------- Senarai ---------- */
   const masa = a => (a.masa ? `<span class="masa ${a.nada ? 'masa--' + a.nada : ''}">${esc(a.masa)}</span>` : '');
-  const kad = t => { const a = A.arahan(t); return `<li><button type="button" class="slaid" data-buka="${t.id}">${foto(t)}
+  const kad = t => { const a = A.arahan(t); return `<li><button type="button" class="slaid" data-buka="${t.id}">
       <span class="slaid__siapa"><strong>${esc(t.nama)}</strong><span>${esc(A.sesi(t))}</span><span>${A.bila(t)}</span></span>
       <span class="slaid__buat"><b>${esc(a.buat)}${ic('i-kanan')}</b><span>${esc(a.sebab)}</span>${masa(a)}</span></button></li>`; };
-  const baris = t => { const a = A.arahan(t); return `<li><button type="button" class="slaid slaid--baris" data-buka="${t.id}" data-st="${t.status}">${foto(t)}
+  const baris = t => { const a = A.arahan(t); return `<li><button type="button" class="slaid slaid--baris" data-buka="${t.id}">
       <span class="slaid__siapa"><strong>${esc(t.nama)}</strong><span>${esc(A.sesi(t))}</span></span><span class="slaid__bila">${A.bila(t)}</span><span class="slaid__keadaan"><b>${esc(a.buat)}</b><span>${esc(a.sebab)}</span></span>${ic('i-kanan')}</button></li>`; };
   const KUMPULAN = [
     { nama: 'Perlu tindakan', ayat: 'Disusun ikut keutamaan.', ada: t => A.perlu(t), kelas: 'kad-kad', lukis: kad },
@@ -238,7 +236,7 @@
     const s = t.status, a = A.arahan(t), L = langkah(t), ubah = ['baharu', 'tunggu_deposit', 'dikunci'].includes(s) && !S.kotak, mesej = A.mesej(t);
     const sebab = s === 'baharu' && A.menungguPelanggan(t) ? '' : a.sebab, tandaMasa = a.masa || (s === 'baharu' ? a.sebab : '');
     const kaki = S.kotak || !L.butang ? '' : `<div class="kaki"><button class="btn" ${L.kotak ? `type="button" data-kotak="${L.kotak}"` : L.isi ? 'form="borang"' : 'type="button" data-maju'}>${L.butang}</button></div>`;
-    p.innerHTML = `<div class="buka">${foto(t)}<div><p>${esc(t.rujukan)}</p><h2 id="tajuk-panel">${esc(t.nama)}</h2><p>${esc(A.sesi(t))}</p></div><button type="button" class="icon-btn" data-tutup aria-label="Tutup butiran">${ic('i-tutup')}</button></div>${jalur(t)}<div class="isi">
+    p.innerHTML = `<div class="buka"><div><p>${esc(t.rujukan)}</p><h2 id="tajuk-panel">${esc(t.nama)}</h2><p>${esc(A.sesi(t))}</p></div><button type="button" class="icon-btn" data-tutup aria-label="Tutup butiran">${ic('i-tutup')}</button></div>${jalur(t)}<div class="isi">
       <div><div class="st"><h3 id="status" tabindex="-1">${A.NAMA[s]}</h3>${tandaMasa && !A.tutup(t) ? `<p class="tanda-panel ${a.nada ? 'tanda-panel--' + a.nada : ''}">${ic('i-masa')}${esc(tandaMasa)}</p>` : ''}<p>${esc([/[.]$/.test(sebab) || !sebab ? sebab : sebab + '.', A.ayat(t)].filter(Boolean).join(' '))}</p></div>
         <p class="ralat ralat--panel" id="ralat-panel" role="alert"></p>
         ${S.sibuk && S.sibuk.id !== t.id ? `<p class="bantu bantu--tunggu" role="status">Menunggu ${esc(S.sibuk.rujukan)} (${esc(S.sibuk.nama)}) disimpan dahulu.</p>` : ''}
