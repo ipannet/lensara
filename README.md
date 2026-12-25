@@ -2,13 +2,13 @@
 
 Laman tempahan jurugambar untuk kahwin, konvo, keluarga, acara dan produk.
 
-**Buka laman:** https://ipannet.github.io/lensara/
+**Buka laman:** https://lensara.pages.dev
 
-Lensara ialah jenama contoh. Harga, nama, polisi, ulasan dan kekosongan tarikh di laman ini rekaan, dan borang tempahan belum menghantar atau menyimpan apa-apa.
+Lensara ialah jenama contoh, dan ini laman percubaan. Harga, nama, polisi dan ulasan rekaan. Borang tempahan benar-benar menyimpan permintaan, tetapi tiada shoot atau bayaran sebenar, dan data cubaan dipadam selepas 7 hari.
 
 ## Jalankan di komputer
 
-Klik dua kali `index.html`. Tiada pemasangan diperlukan, tetapi gambar dan fon perlukan internet.
+Klik dua kali `index.html`. Tiada pemasangan diperlukan, tetapi gambar dan fon perlukan internet. Di komputer, borang tidak menghantar apa-apa.
 
 ## Fail
 
@@ -16,7 +16,9 @@ Klik dua kali `index.html`. Tiada pemasangan diperlukan, tetapi gambar dan fon p
 |---|---|
 | `index.html` | Struktur laman |
 | `js/data.js` | Sesi, harga, pakej, jurugambar dan portfolio |
-| `js/gudang.js` | Peraturan tarikh dan jadual contoh; pangkalan data akan disambung di sini |
+| `js/gudang.js` | Peraturan tarikh, dan sambungan ke pangkalan data atau jadual contoh |
+| `js/sambungan.js` | Pangkalan data mana untuk alamat laman mana (kunci awam sahaja) |
+| `js/saringan.js` | Penapis spam Cloudflare Turnstile |
 | `js/kalendar.js` | Kalendar dalam borang tempahan |
 | `js/ui.js` | Senarai harga, kad, borang dan ulasan |
 | `js/motion.js` | Animasi scroll |

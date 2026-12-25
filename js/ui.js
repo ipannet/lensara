@@ -706,7 +706,24 @@
     done.textContent = '';
     form.parentElement.classList.remove('is-koyak');
   };
-  let kunci = '', kunciIsi = ''; /* the same request sent twice carries the same key, so it can only be stored once */
+  /* The same request sent twice carries the same key, so it can only be stored once, even when the page was reloaded in between.
+     Only fingerprints of the last few requests are kept in the tab, never the name or number. */
+  const cap = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const c of s) { const n = c.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+  const SIMPAN = 'lensara-kunci';
+  let ingat = [];
+  try { const x = JSON.parse(sessionStorage.getItem(SIMPAN)); if (Array.isArray(x)) ingat = x.filter(y => /^[0-9a-f]{32}$/.test(y?.kunci)).slice(-8); } catch { /* storage closed: the key lives as long as the page */ }
+  const simpanKunci = x => { ingat = x.slice(-8); try { sessionStorage.setItem(SIMPAN, JSON.stringify(ingat)); } catch { /* as above */ } };
+  const pernah = isi => { const c = cap(JSON.stringify(isi)); return ingat.find(x => x.cap === c); };
+  const kunciUntuk = isi => {
+    if (!pernah(isi)) simpanKunci([...ingat, { cap: cap(JSON.stringify(isi)), kunci: [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('') }]);
+    return pernah(isi).kunci;
+  };
+  /* No price here: the server works it out from the choice. The number is written one way, so the same person is the same request. */
+  const kumpul = () => ({
+    jenis: el.btype.value, pilihan: el.choice.value, tarikh: el.date.value, mula: el.time.value, kawasan: el.loc.value,
+    jurugambar: el.who.value, boleh_ganti: !el.who.value || el.ganti.checked, nama: el.name.value.trim(), telefon: el.tel.value.replace(/\D/g, '').replace(/^(?:60|0)/, '60'), nota: el.msg.value.trim(), setuju: el.setuju.checked,
+    sumber: el.sumber.value, promosi: el.promosi.checked
+  });
   form.addEventListener('input', e => {
     const n = e.target.name;
     if (n === 'btype') fillItems(el.choice.value);
@@ -735,15 +752,39 @@
     a.href = `https://wa.me/${K.whatsapp}?text=` + encodeURIComponent(`Saya mahu tempah ${s ? s.name : p ? p.name : 'sesi ' + K.types[el.btype.value].label.toLowerCase()} pada ${kal.sebut()}, di ${el.loc.value}.`);
     return a;
   };
-  let sibuk = false;
-  const kunciBorang = ya => {
-    sibuk = form.inert = ya;
-    butang.textContent = ya ? 'Menghantar…' : namaButang;
+  /* The server found something this page let through. */
+  const SALAH = { nama_salah: 'name', telefon_salah: 'tel', kawasan_salah: 'loc', tarikh_salah: 'date', masa_salah: 'time', setuju_perlu: 'setuju' };
+  const SEBAB = {
+    saringan: ['Semakan keselamatan belum lulus.', 'Tekan Hantar permintaan sekali lagi. Kalau masih gagal, matikan penyekat iklan untuk laman ini. Maklumat awak masih ada di sini.'],
+    cuba_lagi: ['Sistem kami sedang bermasalah.', 'Maklumat awak masih ada di sini. Tunggu sebentar, kemudian tekan Hantar permintaan sekali lagi. Ia tidak akan menjadi dua tempahan.'],
+    lain: ['Permintaan belum dapat diterima.', 'Semak semula pilihan sesi, jurugambar dan nota, kemudian hantar sekali lagi.']
   };
-  /* Check everything and go to the first mistake. */
-  const lengkap = () => {
-    kal.had();
-    const bad = Object.keys(rules).filter(n => !check(n));
+  const cubaan = !K.gudang.contoh && K.sambungan.cubaan, notaMod = $('[data-nota-mod]', form), contoh = $('[data-isi-contoh]', form);
+  if (cubaan) {
+    notaMod.textContent = 'Laman percubaan: cubalah menempah seperti biasa. Tiada shoot, bayaran atau panggilan sebenar.';
+    $('p', contoh).textContent = `Tak perlu beri maklumat sebenar. Data cubaan dipadam selepas ${K.sambungan.simpan} hari.`;
+    contoh.hidden = false;
+    $('button', contoh).addEventListener('click', () => {
+      el.name.value = 'Pelawat Contoh';
+      el.tel.value = '010-000 ' + String(Math.floor(Math.random() * 1e4)).padStart(4, '0');
+      ['name', 'tel'].forEach(check);
+      unDone();
+      fillSlip();
+    });
+  } else if (!K.gudang.contoh) notaMod.remove();
+  if (K.saringan) form.addEventListener('focusin', () => K.saringan.sedia($('[data-saringan]', form)), { once: true });
+
+  let sibuk = false;
+  /* What was sent is what was on the page when the button was pressed. Only the spam check stays open: it may ask for a tick. */
+  const kunciBorang = (ya, kata = 'Menghantar…') => {
+    sibuk = ya;
+    for (const x of form.children) if (!x.matches('[data-saringan]')) x.inert = ya;
+    butang.textContent = ya ? kata : namaButang;
+  };
+  /* Check everything and go to the first mistake. ulang: a request sent before, so its day is the server's to judge. */
+  const lengkap = ulang => {
+    if (!ulang) kal.had();
+    const bad = Object.keys(rules).filter(n => !(ulang && ['date', 'time'].includes(n)) && !check(n));
     if (!bad.length) return true;
     if (sibuk) kunciBorang(false);
     unDone();
@@ -754,20 +795,27 @@
   };
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    if (sibuk || !lengkap()) return;
+    if (sibuk) return;
+    /* Sent before, and the answer may have been lost: the server knows whether it was stored, even if the day has closed since. */
+    const ulang = !K.gudang.contoh && pernah(kumpul());
+    if (!lengkap(ulang)) return;
+    const isi = kumpul(); /* taken now: the diary may still clear the day while the spam check runs */
+    let saring;
+    if (K.saringan) {
+      kunciBorang(true, 'Menyemak…');
+      try { saring = await K.saringan.token(); } catch { kunciBorang(false); tunjuk(...SEBAB.saringan, false); return; }
+    }
     kunciBorang(true);
-    await kal.siap(); /* the diary may still be on its way, and may say the day has gone */
-    if (!lengkap()) return;
-    /* No price here: the server works it out from the choice. */
-    const isi = {
-      jenis: el.btype.value, pilihan: el.choice.value, tarikh: el.date.value, mula: el.time.value, kawasan: el.loc.value,
-      jurugambar: el.who.value, boleh_ganti: !el.who.value || el.ganti.checked, nama: el.name.value.trim(), telefon: el.tel.value.replace(/[\s()-]/g, ''), nota: el.msg.value.trim(), setuju: el.setuju.checked
-    };
-    if (kunciIsi !== (kunciIsi = JSON.stringify(isi))) kunci = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+    if (!ulang) {
+      await kal.siap(); /* the diary may still be on its way, and may say the day has gone */
+      if (!lengkap()) return;
+    }
     let hasil, ralat;
     try {
-      hasil = await K.masa(K.gudang.hantar({ kunci, ...isi }), 15000);
+      hasil = await K.masa(K.gudang.hantar({ saring, kunci: kunciUntuk(isi), ...isi }), 20000);
     } catch (x) { ralat = x || {}; }
+    if (K.saringan) K.saringan.semula(); /* a token works once */
+    if (ralat && ralat.kod === 'kunci_bercanggah') { simpanKunci(ingat.filter(x => x !== pernah(isi))); ralat.kod = 'cuba_lagi'; }
     const penuh = ralat && ralat.kod === 'penuh';
     if (penuh) await kal.segar(true); /* still locked while the diary is read again */
     kunciBorang(false);
@@ -776,17 +824,25 @@
       fillSlip();
       $('#e-date').textContent = 'Tarikh itu baru sahaja diambil orang lain. Pilih tarikh atau masa lain; maklumat awak yang lain masih ada.';
       kal.fokus();
+    } else if (ralat && SALAH[ralat.kod]) {
+      const n = SALAH[ralat.kod];
+      unDone();
+      $('#e-' + n).textContent = 'Maklumat ini tidak diterima. Semak dan betulkan, kemudian hantar semula.';
+      tempat(n).setAttribute('aria-invalid', 'true');
+      if (n === 'date') kal.fokus(); else (n === 'time' ? $('input:enabled', tempat('time')) : el[n]).focus();
+    } else if (ralat && ralat.kod) {
+      tunjuk(...(SEBAB[ralat.kod] || (ralat.kod === 'belum_sedia' ? SEBAB.cuba_lagi : SEBAB.lain)), false);
     } else if (ralat) {
       const p = document.createElement('p'), w = lewatWhatsApp();
-      p.append('Semua yang awak isi masih ada di sini. Semak talian internet, kemudian tekan Hantar permintaan sekali lagi.', w && document.createElement('br'), w);
-      tunjuk('Permintaan belum sampai kepada kami.', p, false);
+      p.append('Semua yang awak isi masih ada di sini. Semak talian internet, kemudian tekan Hantar permintaan sekali lagi. Ia tidak akan menjadi dua tempahan.', w && document.createElement('br'), w);
+      tunjuk('Kami belum pasti permintaan ini sampai.', p, false);
     } else if (K.gudang.contoh) {
       tunjuk('Borang lengkap, tetapi belum dihantar.', 'Ini laman contoh, jadi maklumat awak tidak disimpan di mana-mana. Pada laman sebenar, awak akan dapat nombor rujukan dan pautan untuk menyemak status di sini.', true);
     } else {
       const p = document.createElement('p'), alamat = hasil.pautan && new URL(hasil.pautan, location.href);
-      p.append('Tarikh belum dikunci. Kami balas dalam satu hari bekerja.');
+      p.append(cubaan ? `Ia sudah masuk ke sistem kami, sama seperti tempahan sebenar. Tiada siapa akan menghubungi awak, dan data ini dipadam selepas ${K.sambungan.simpan} hari. Terima kasih kerana mencuba.` : 'Tarikh belum dikunci. Kami balas dalam satu hari bekerja.');
       if (alamat && /^https?:$/.test(alamat.protocol) && alamat.origin === location.origin) p.append(document.createElement('br'), Object.assign(document.createElement('a'), { className: 'btn btn--garis', href: alamat.href, textContent: 'Semak status permintaan' }));
-      tunjuk(`Permintaan diterima. Nombor rujukan awak ${hasil.rujukan}.`, p, true);
+      tunjuk(`Permintaan${cubaan ? ' cubaan' : ''} diterima. Nombor rujukan awak ${hasil.rujukan}.`, p, true);
     }
   });
   /* The button is disabled in the HTML so the form can never submit before this handler exists. */

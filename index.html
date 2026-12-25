@@ -28,7 +28,9 @@
   })();
 </script>
 <script defer src="js/data.js"></script>
+<script defer src="js/sambungan.js"></script>
 <script defer src="js/gudang.js"></script>
+<script defer src="js/saringan.js"></script>
 <script defer src="js/kalendar.js"></script>
 <script defer src="js/ui.js"></script>
 <script defer src="js/vendor/gsap.min.js"></script>
@@ -441,7 +443,7 @@
         <div class="sampul__lidah" aria-hidden="true"><i></i></div>
         <form class="sampul__borang" novalidate data-book>
           <h2 class="h2" id="book-h">Tempah tarikh</h2>
-          <p class="book__note">Laman contoh: kekosongan dalam kalendar ini rekaan, dan borang belum menghantar atau menyimpan apa-apa.</p>
+          <p class="book__note" data-nota-mod>Laman contoh: kekosongan dalam kalendar ini rekaan, dan borang belum menghantar atau menyimpan apa-apa.</p>
           <fieldset>
             <legend><svg class="ic" aria-hidden="true"><use href="#i-kamera"/></svg>Jenis shoot</legend>
             <div class="chips" data-book-types></div>
@@ -467,10 +469,14 @@
             </div>
             <p class="err" id="e-date"></p><p class="err" id="e-time"></p>
           </fieldset>
+          <div class="cubaan field--full" data-isi-contoh hidden><p></p><button class="btn btn--garis" type="button">Isi maklumat contoh</button></div>
           <div class="field"><label for="b-name"><svg class="ic" aria-hidden="true"><use href="#i-nama"/></svg>Nama awak</label><input id="b-name" name="name" autocomplete="name" required aria-describedby="e-name"><p class="err" id="e-name"></p></div>
           <div class="field"><label for="b-tel"><svg class="ic" aria-hidden="true"><use href="#i-telefon"/></svg>Nombor telefon</label><input id="b-tel" name="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="cth. 01X-XXX XXXX" required aria-describedby="e-tel"><p class="err" id="e-tel"></p></div>
           <div class="field field--full"><label for="b-msg"><svg class="ic" aria-hidden="true"><use href="#i-nota"/></svg><span>Nota (tak wajib)</span></label><textarea id="b-msg" name="msg" rows="3" placeholder="Tempat majlis, bilangan orang, atau apa-apa yang kami perlu tahu"></textarea></div>
+          <div class="field field--full"><label for="b-sumber"><svg class="ic" aria-hidden="true"><use href="#i-cari"/></svg><span>Dari mana awak tahu Lensara? (tak wajib)</span></label><select id="b-sumber" name="sumber"><option value="">Pilih satu</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="google">Carian Google</option><option value="kawan">Kawan atau keluarga</option><option value="pernah">Pernah tempah sebelum ini</option><option value="lain">Lain-lain</option></select></div>
           <div class="setuju field--full"><label><input type="checkbox" name="setuju" value="ya" required aria-describedby="e-setuju"><span>Saya setuju nama, nombor telefon dan nota saya digunakan untuk menyemak jadual dan membalas permintaan ini.</span></label><p class="err" id="e-setuju"></p></div>
+          <div class="setuju field--full"><label><input type="checkbox" name="promosi" value="ya"><span>Lensara boleh hubungi saya tentang sesi dan tawaran akan datang (tak wajib).</span></label></div>
+          <div class="saringan field--full" data-saringan></div>
           <div class="field--full"><button class="btn" type="submit" disabled data-submit>Hantar permintaan</button></div>
           <div class="book__done field--full" role="status" tabindex="-1" data-done-msg></div>
         </form>

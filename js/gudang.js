@@ -1,14 +1,17 @@
 /* Jadual dan penghantaran permintaan. Tiada kod rupa di sini.
    K.slot   peraturan jadual (dipakai kalendar sekarang, dan perlu sama di pelayan nanti)
-   K.gudang tempat data datang dan pergi. Sekarang contoh; pangkalan data menggantikan dua fungsi di bawah sahaja:
+   K.gudang tempat data datang dan pergi: pangkalan data kalau K.sambungan.url diisi (sambungan.js), kalau tidak jadual contoh.
      jadual(dari, hingga)  -> Promise { idJurugambar: { 'YYYY-MM-DD': [bahagian yang sudah diambil] } }
-     hantar(permintaan)    -> Promise { rujukan, pautan } (pautan: halaman status pelanggan), atau gagal dengan ralat.kod = 'penuh' bila tarikh baru diambil */
+     hantar(permintaan)    -> Promise { rujukan, pautan } (pautan: halaman status pelanggan, kosong selagi halaman itu belum ada),
+                              atau gagal dengan ralat.kod, cth. 'penuh' bila tarikh baru diambil. Tiada kod: talian terputus */
 (() => {
   const K = window.LENSARA;
   const NOTIS = 3; /* earliest date, in days from today: time to reply and to receive the deposit */
 
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const tarikh = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  /* Today in Malaysia, wherever the visitor's clock is: the server counts the same way. Malaysia has no daylight saving. */
+  const hariIni = () => new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10);
   const tambah = (s, n) => { const d = tarikh(s); d.setDate(d.getDate() + n); return iso(d); };
 
   /* How much of the diary a choice takes: parts of a day, and days in a row. */
@@ -37,7 +40,7 @@
     return { boleh, keadaan: !ada ? 'penuh' : ada <= had ? 'sedikit' : 'kosong' };
   };
 
-  K.slot = { NOTIS, iso, tarikh, tambah, perlu, mula, lapang, semak };
+  K.slot = { NOTIS, hariIni, iso, tarikh, tambah, perlu, mula, lapang, semak };
 
   /* ---------- Sample diary: made up from the date, so it is the same on every visit ---------- */
   const acak = s => {
@@ -52,7 +55,22 @@
     return minggu ? (r < .22 ? 1 : r < .5 ? .76 : .4) : (r < .07 ? 1 : r < .2 ? .8 : .25);
   };
 
-  K.gudang = {
+  const S = K.sambungan;
+  const minta = async (laluan, badan) => {
+    const r = await fetch(S.url + laluan, { method: 'POST', headers: { 'content-type': 'application/json', apikey: S.kunci }, body: JSON.stringify(badan) });
+    const j = await r.json();
+    if (!r.ok) throw Object.assign(new Error('pelayan'), { kod: j.kod || 'cuba_lagi' });
+    return j;
+  };
+
+  K.gudang = S.url ? {
+    contoh: false,
+    jadual: (dari, hingga) => minta('/rest/v1/rpc/jadual', { p_dari: dari, p_hingga: hingga }),
+    async hantar({ saring, ...isi }) {
+      const { rujukan } = await minta('/functions/v1/tempah', { saring, isi });
+      return { rujukan, pautan: '' };
+    }
+  } : {
     contoh: true, /* true: nothing is sent or stored, and the page says so */
     async jadual(dari, hingga) {
       const out = Object.fromEntries(K.team.map(t => [t.id, {}]));

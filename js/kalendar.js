@@ -1,7 +1,7 @@
 /* Kalendar dalam borang tempahan. Data datang dari K.gudang, peraturan dari K.slot (gudang.js). */
 (() => {
   const K = window.LENSARA;
-  const { NOTIS, iso, tarikh, tambah, perlu, mula, semak } = K.slot;
+  const { NOTIS, hariIni, iso, tarikh, tambah, perlu, mula, semak } = K.slot;
   const BULAN_DEPAN = 12, TUNGGU = 8000;
   const SEBUT = { kosong: 'kosong', sedikit: 'tinggal sedikit', penuh: 'penuh' };
   const SEHARI = ['Pagi hingga petang', 'Petang hingga malam'], SATU = ['Pagi', 'Petang', 'Malam'];
@@ -23,7 +23,7 @@
     let bulan, fokus, manual = false, tiket = 0;
 
     /* Worked out on use, not on load: the page may stay open past midnight. */
-    const awal = () => tambah(iso(new Date()), NOTIS);
+    const awal = () => tambah(hariIni(), NOTIS);
     const akhir = () => { const d = tarikh(awal()); return iso(new Date(d.getFullYear(), d.getMonth() + BULAN_DEPAN + 1, 0)); };
     const awalBulan = s => s.slice(0, 8) + '01';
     const geserBulan = (s, n) => { const d = tarikh(s); return iso(new Date(d.getFullYear(), d.getMonth() + n, 1)); };
@@ -194,7 +194,7 @@
         const x = lihat(input.value), r = waktu.findIndex(w => w.checked);
         return x.keadaan === 'tunggu' || (r < 0 ? !!x.boleh.length : x.boleh.includes(r));
       },
-      fokus() { if (manual) input.focus(); else keFokus(); },
+      fokus() { if (manual) { input.focus(); return; } keFokus(); if (pesan.textContent) pesan.scrollIntoView({ block: 'end' }); }, /* the message sits under the calendar: bring both into view */
       sebut() {
         const h = input.value;
         if (!h || isNaN(tarikh(h))) return '';
