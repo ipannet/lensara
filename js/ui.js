@@ -841,7 +841,7 @@
     } else {
       const p = document.createElement('p'), alamat = hasil.pautan && new URL(hasil.pautan, location.href);
       p.append(cubaan ? `Ia sudah masuk ke sistem kami, sama seperti tempahan sebenar. Tiada siapa akan menghubungi awak, dan data ini dipadam selepas ${K.sambungan.simpan} hari. Terima kasih kerana mencuba.` : 'Tarikh belum dikunci. Kami balas dalam satu hari bekerja.');
-      if (alamat && /^https?:$/.test(alamat.protocol) && alamat.origin === location.origin) p.append(document.createElement('br'), Object.assign(document.createElement('a'), { className: 'btn btn--garis', href: alamat.href, textContent: 'Semak status permintaan' }));
+      if (alamat && /^https?:$/.test(alamat.protocol) && alamat.origin === location.origin) p.append(' Buka halaman status di bawah dan simpan pautannya. Di situ awak boleh melihat bila tarikh disahkan, deposit dan gambar.', document.createElement('br'), Object.assign(document.createElement('a'), { className: 'btn btn--garis', href: alamat.href, textContent: 'Semak status permintaan' }));
       tunjuk(`Permintaan${cubaan ? ' cubaan' : ''} diterima. Nombor rujukan awak ${hasil.rujukan}.`, p, true);
     }
   });

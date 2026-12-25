@@ -67,9 +67,10 @@
     contoh: false,
     jadual: (dari, hingga) => minta('/rest/v1/rpc/jadual', { p_dari: dari, p_hingga: hingga }),
     async hantar({ saring, ...isi }) {
-      const { rujukan } = await minta('/functions/v1/tempah', { saring, isi });
-      return { rujukan, pautan: '' };
-    }
+      const { rujukan, kod } = await minta('/functions/v1/tempah', { saring, isi });
+      return { rujukan, pautan: kod ? 'status/#' + kod : '' }; /* after the #, so the secret never reaches a server log or another site */
+    },
+    status: kod => minta('/rest/v1/rpc/status_tempahan', { p_kod: kod })
   } : {
     contoh: true, /* true: nothing is sent or stored, and the page says so */
     async jadual(dari, hingga) {
