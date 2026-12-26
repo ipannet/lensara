@@ -78,7 +78,7 @@
         r.disabled = !guna || !ada.includes(i);
         if (r.disabled) r.checked = false;
       });
-      if (selak && ada.length === 1) waktu[ada[0]].checked = true; /* only when a day is pressed: a time already chosen is never swapped for another */
+      if (selak && dulu < 0 && ada.length === 1) waktu[ada[0]].checked = true; /* only when a day is pressed: a time already chosen is never swapped for another */
       if (waktu.findIndex(r => r.checked) !== dulu) beritahu();
       if (selak && gerak()) muka.animate([{ transform: 'perspective(600px) rotateX(-64deg)', opacity: .2 }, { transform: 'perspective(600px) rotateX(0)', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.23, 1, .32, 1)' });
     }

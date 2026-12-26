@@ -14,12 +14,12 @@
   const hariIni = () => new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10);
   const tambah = (s, n) => { const d = tarikh(s); d.setDate(d.getDate() + n); return iso(d); };
 
-  /* How much of the diary a choice takes: parts of a day, and days in a row. */
+  /* How much of the diary a choice takes: parts of a day, days in a row, and photographers (the same people every day). */
   const perlu = pilihan => {
     const [jenis, id] = (pilihan || '').split(':');
-    if (jenis === 'p') return { bahagian: id === 'separuh' ? 1 : 2, hari: id === 'duahari' ? 2 : 1 };
+    if (jenis === 'p') return { bahagian: id === 'separuh' ? 1 : 2, hari: id === 'duahari' ? 2 : 1, orang: K.plans[id]?.orang || 1 };
     const s = jenis === 's' && K.sessions.find(x => x.id === id);
-    return { bahagian: s && parseInt(s.hours, 10) > 4 ? 2 : 1, hari: 1 };
+    return { bahagian: s && parseInt(s.hours, 10) > 4 ? 2 : 1, hari: 1, orang: 1 };
   };
   const mula = p => (p.bahagian === 2 ? [0, 1] : [0, 1, 2]);
 
@@ -31,12 +31,19 @@
     return true;
   };
 
+  /* Only photographers named in the diary count: the server leaves out those who no longer work here. */
   /* One day seen by a customer. siapa: one photographer, or '' for anyone. */
   const semak = (jadual, hari, p, siapa) => {
-    const orang = siapa ? [siapa] : K.team.map(t => t.id), semua = mula(p);
+    const orang = K.team.map(t => t.id).filter(id => jadual?.[id]), semua = mula(p), pasukan = siapa ? 1 : Math.floor(orang.length / p.orang);
     let ada = 0;
-    const boleh = semua.filter(m => { const n = orang.filter(id => lapang(jadual, id, hari, m, p)).length; ada += n; return n; });
-    const had = Math.max(1, Math.floor(orang.length * semua.length / 3));
+    const boleh = semua.filter(m => {
+      const bebas = orang.filter(id => lapang(jadual, id, hari, m, p));
+      /* n: how many bookings like this one still fit */
+      const n = siapa ? +(bebas.includes(siapa) && bebas.length >= p.orang) : Math.floor(bebas.length / p.orang);
+      ada += n;
+      return n;
+    });
+    const had = Math.max(1, Math.floor(pasukan * semua.length / 3));
     return { boleh, keadaan: !ada ? 'penuh' : ada <= had ? 'sedikit' : 'kosong' };
   };
 

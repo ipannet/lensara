@@ -35,6 +35,7 @@
   const setMenu = open => {
     menu.classList.toggle('is-open', open);
     menu.inert = narrow.matches && !open; /* out of the Tab order at once, not when the blind has finished going up */
+    menu.toggleAttribute('data-lenis-prevent', narrow.matches && open); /* the wheel moves the open menu, not the page behind it */
     menuBtn.setAttribute('aria-expanded', String(open));
     $('[data-menu-label]').textContent = open ? 'Tutup menu' : 'Buka menu';
   };
@@ -99,7 +100,7 @@
       const W = stage.clientWidth, H = stage.clientHeight, tall = W <= 900 && H > W;
       /* On a phone the lens takes the room between the header and the heading, whatever the text needs, and never touches either. */
       const head = header.offsetHeight, room = $('h1', stage).offsetTop - head;
-      if (tall) body.style.setProperty('--D', Math.max(120, Math.min(W * .84, H * .42, room - 54)).toFixed(0) + 'px'); else body.style.removeProperty('--D');
+      if (tall) body.style.setProperty('--D', Math.max(120, Math.min(W * .84, H * .46, room - 32)).toFixed(0) + 'px'); else body.style.removeProperty('--D');
       const D = body.offsetWidth;
       const low = !tall && W <= 900;
       g = { W, H, D, d: D * .69, x0: tall ? Math.max(W * .4, D / 2 + 16) : W * (low ? .24 : .28), y: tall ? head + room / 2 : H * (low ? .56 : .53) };
@@ -146,19 +147,20 @@
     });
   } catch (e) { root.classList.remove('pin'); console.error('hero:', e); }
 
-  /* ---------- Buttons: the colour spreads from where the pointer comes in, and drains to where it leaves ---------- */
-  const spill = e => {
-    const b = e.target.closest && e.target.closest('.btn, .icon-btn');
-    if (!b || (e.relatedTarget && b.contains(e.relatedTarget))) return;
+  /* ---------- Buttons: the light on the surface follows the pointer ---------- */
+  const glow = e => {
+    const b = e.target.closest && e.target.closest('.btn, .icon-btn'); if (!b) return;
     const r = b.getBoundingClientRect();
     b.style.setProperty('--ox', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
     b.style.setProperty('--oy', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
   };
-  if (fine.matches) ['pointerover', 'pointerout'].forEach(t => document.addEventListener(t, spill));
+  if (fine.matches) document.addEventListener('pointermove', glow, { passive: true });
+  document.addEventListener('pointerdown', glow, { passive: true }); /* a finger: the light starts where the button is touched */
 
   /* Switches: one plate slides to whichever button is pressed. */
   const plate = s => {
     const b = $('[aria-pressed="true"]', s);
+    if (!b) return; /* pilihan yang diisi kemudian oleh skrip lain */
     s.style.setProperty('--lx', b.offsetLeft + 'px');
     s.style.setProperty('--lw', b.offsetWidth + 'px');
   };
@@ -168,167 +170,13 @@
   addEventListener('resize', plates);
   if (document.fonts) document.fonts.ready.then(plates);
 
-  /* ---------- The table: five things side by side, the first on the right. Scrolling down brings the next one in from the left (motion.js); swipe, drag and the switch work too ---------- */
-  const rel = $('[data-meja]'), things = $$('[data-benda]', rel), pick = $('[data-pilih]');
-  const middle = el => el.offsetLeft + el.offsetWidth / 2 - rel.clientWidth / 2;
-  let at = 0, goal = 0; /* the thing in the middle now, and the one the table is moving to */
-  K.slide = left => rel.scrollTo({ left, behavior: 'instant' }); /* motion.js makes this smooth */
-  const show = (i, now, thrown) => {
-    goal = Math.min(things.length - 1, Math.max(0, i));
-    if (K.toThing) K.toThing(goal, thrown); else K.slide(middle(things[goal]), now);
-  };
-  K.middle = i => middle(things[i]);
-  K.goalNow = () => goal;
-  const where = () => {
-    const x = rel.scrollLeft, i = things.reduce((a, t, k) => (Math.abs(middle(t) - x) < Math.abs(middle(things[a]) - x) ? k : a), 0);
-    if (!rel.classList.contains('is-geser')) goal = i;
-    if (i === at) return;
-    at = i;
-    press(pick, $(`[data-ke="${i}"]`, pick));
-    ends();
-  };
-  const ends = () => $$('[data-geser]').forEach(b => b.setAttribute('aria-disabled', String(!things[at + +b.dataset.geser])));
-  ends();
-  rel.addEventListener('scroll', where, { passive: true });
-  pick.addEventListener('click', e => { const b = e.target.closest('[data-ke]'); if (b) show(+b.dataset.ke); });
-  $('[data-meja-butang]').addEventListener('click', e => { const b = e.target.closest('[data-geser]'); if (b) show(goal + +b.dataset.geser); });
-  addEventListener('resize', () => { if (!K.toThing) show(goal, true); }); /* on the pinned table motion.js keeps the place */
-  /* Tabbing to a button on a thing brings the whole thing to the middle. */
-  rel.addEventListener('focusin', e => {
-    const i = things.indexOf(e.target.closest('[data-benda]'));
-    if (i >= 0 && e.target.matches(':focus-visible')) show(i);
-  });
-  /* Click or tap a thing that peeks in from the side. */
-  let pull = null, dragged = false, swipe = null, quiet;
-  rel.addEventListener('click', e => {
-    const i = things.indexOf(e.target.closest('[data-benda]'));
-    if (!dragged && i >= 0 && i !== at && !e.target.closest('button')) show(i);
-  });
-  /* A swipe that began on a button must not press it. (detail 0 = keyboard) */
-  rel.addEventListener('click', e => { if (dragged && e.detail) { e.preventDefault(); e.stopPropagation(); } }, true);
-  /* Let go after pulling d px: on to the next thing, or further after a long pull. */
-  const land = (was, d, page) => {
-    rel.style.translate = '';
-    /* A nudge while the page is still on its way to the table, or already past it: the page stays where it is. */
-    if (K.toThing && Math.abs(d) <= 45 && K.offTable(page)) { rel.classList.remove('is-geser'); return; }
-    const n = Math.abs(d) > 45 ? Math.max(1, Math.round(Math.abs(d) / Math.abs(middle(things[1]) - middle(things[0])))) : 0;
-    show(was + Math.sign(d) * n, false, true);
-  };
-  /* Mouse: drag the table. It may start on a button; only a click presses it. */
-  rel.addEventListener('pointerdown', e => {
-    dragged = false;
-    if (swipe && !swipe.done) { swipe.done = true; rel.style.translate = ''; rel.classList.remove('is-geser', 'is-heret'); } /* the hand takes over from the touchpad */
-    if ((e.pointerType !== 'mouse' && !K.toThing) || e.button) return;
-    pull = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', left: rel.scrollLeft, page: scrollY, was: at, moved: 0 };
-  });
-  addEventListener('pointermove', e => {
-    if (!pull) return;
-    pull.moved = e.clientX - pull.x;
-    /* A finger that moves mostly up or down is scrolling the page, not pulling the table. */
-    if (pull.touch && !rel.classList.contains('is-heret')) {
-      const dy = Math.abs(e.clientY - pull.y);
-      if (dy > 8 && dy > Math.abs(pull.moved)) { pull = null; return; }
-      if (Math.abs(pull.moved) < 10) return;
-    }
-    if (Math.abs(pull.moved) < 5) return;
-    rel.classList.add('is-geser', 'is-heret');
-    if (K.toThing) K.dragThings(pull, pull.moved); else rel.scrollLeft = pull.left - pull.moved;
-  });
-  const release = e => {
-    if (!pull) return;
-    const d = e.type === 'pointerup' ? e.clientX - pull.x : pull.moved, start = pull.left, first = pull.was; /* where it is let go decides, not the last move seen */
-    const held = rel.classList.contains('is-heret'), page = pull.page; /* not held: it was a click or a tap */
-    pull = null;
-    rel.classList.remove('is-heret');
-    if (!held) { rel.classList.remove('is-geser'); return; }
-    dragged = true;
-    const was = K.toThing ? first : things.reduce((a, t, k) => (Math.abs(middle(t) - start) < Math.abs(middle(things[a]) - start) ? k : a), 0);
-    const on = () => { land(was, e.type === 'pointercancel' ? 0 : d, page); if (!moving()) rel.classList.remove('is-geser'); };
-    /* For a finger, touchend comes right after pointerup, and Lenis stops every move when it sees one. So the move starts after it. */
-    if (e.pointerType === 'mouse') on(); else setTimeout(on);
-  };
-  addEventListener('pointerup', release);
-  addEventListener('pointercancel', release);
-  rel.addEventListener('dragstart', e => e.preventDefault());
-  /* Touchpad: two fingers sideways pull the table too, and so does Shift with the wheel. Only here; up and down still scroll the page.
-     (Where the table is not pinned it is a plain sideways scroller and the browser does this.) */
-  const swiped = () => {
-    if (!swipe || swipe.done) return;
-    swipe.done = true;
-    rel.classList.remove('is-heret');
-    land(swipe.was, swipe.sum, swipe.page);
-  };
-  rel.closest('.meja__stage').addEventListener('wheel', e => {
-    const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? rel.clientWidth : 1, turned = e.shiftKey && !e.deltaX; /* some browsers leave Shift and wheel on the vertical axis */
-    const dx = (turned ? e.deltaY : e.deltaX) * unit, dy = turned ? 0 : e.deltaY * unit, a = Math.abs(dx);
-    if (!K.toThing || e.ctrlKey || pull || a <= Math.abs(dy) * 1.2) return;
-    e.preventDefault();
-    e.stopPropagation();
-    clearTimeout(quiet);
-    quiet = setTimeout(() => { swiped(); swipe = null; }, 130);
-    const move = e.shiftKey ? dx : -dx; /* Shift and wheel down = the next thing, like the page */
-    /* A touchpad keeps sending ever smaller steps after the fingers have left. Those belong to the swipe that is over. */
-    /* Speed, not size: a busy browser hands over several steps as one. */
-    const v = a * 16 / Math.max(16, swipe ? e.timeStamp - swipe.time : 16);
-    if (swipe) swipe.time = e.timeStamp;
-    if (swipe && swipe.done && v <= swipe.last * 1.6 + 8 && (move > 0 === swipe.sum > 0 || v < 6)) { swipe.last = v; return; }
-    if (!swipe || swipe.done) swipe = { left: rel.scrollLeft, page: scrollY, was: rel.classList.contains('is-geser') ? goal : at, sum: 0, peak: 0, time: e.timeStamp };
-    swipe.sum += move;
-    swipe.peak = Math.max(swipe.peak, v);
-    swipe.last = v;
-    rel.classList.add('is-geser', 'is-heret');
-    K.dragThings(swipe, swipe.sum);
-    if (Math.abs(swipe.sum) > 90 && v < swipe.peak * .45) swiped();
-  }, { passive: false });
+  K.press = press; /* putar.js */
 
   /* ---------- Out of focus lights ---------- */
   /* Kept to the side where there is no text. */
   const places = [[[72, 6, 150], [90, 28, 96], [56, 14, 64], [84, 60, 190], [95, 80, 110], [52, 76, 84], [66, 86, 60], [42, 20, 44]], [[60, 4, 130], [74, 14, 70], [88, 6, 180], [94, 34, 90], [68, 40, 54], [52, 24, 40], [80, 52, 120]]];
   $$('[data-bokeh]').forEach((b, k) => { b.innerHTML = places[k].map(([x, y, s], i) => `<i style="--x:${x}%;--y:${y}%;--s:${s}px;--c:${['255 190 130', '255 226 190', '150 224 200'][i % 3]}" data-d="${(i % 4 + 1) * 26}"></i>`).join(''); });
 
-  /* ---------- Darkroom: prints pegged on a sagging wire ---------- */
-  const folio = $('[data-folio]'), trek = $('[data-trek]'), wire = $('[data-tali]');
-  folio.innerHTML = K.folio.map((f, i) => {
-    const [w, h] = f.ratio.split('/').map(Number), H = w > h ? 330 : 450;
-    return `<li><button class="cetak" type="button" data-shot="${i}" aria-haspopup="dialog" style="--h:${H};--ar:${f.ratio}"><i class="klip"></i><span class="cetak__g"><img src="${pic(f.img, Math.round(H * 1.6 * w / h), Math.round(H * 1.6))}" width="${Math.round(H * w / h)}" height="${H}" loading="lazy" alt="${f.alt}"><i class="cetak__cahaya"></i></span><span class="cetak__t">${f.title}</span></button></li>`;
-  }).join('');
-  K.wire = () => {
-    const W = folio.offsetWidth, n = Math.max(2, Math.round(W / 860)), L = W / n, sag = 58;
-    const y = x => { const t = (x % L) / L; return 14 + sag * 4 * t * (1 - t); };
-    wire.setAttribute('width', W);
-    wire.setAttribute('height', 120);
-    wire.innerHTML = `<path d="M0 14${Array.from({ length: n }, (_, i) => `Q${(i * L + L / 2).toFixed(0)} ${14 + sag * 2} ${((i + 1) * L).toFixed(0)} 14`).join('')}"/>`;
-    $$('.cetak', folio).forEach(c => c.style.setProperty('--y', (y(c.parentElement.offsetLeft + c.offsetWidth / 2) + 16).toFixed(0) + 'px'));
-  };
-  K.wire();
-  addEventListener('resize', K.wire);
-
-  const lb = $('[data-lb]');
-  let shot = 0;
-  const showShot = i => {
-    shot = (i + K.folio.length) % K.folio.length;
-    const f = K.folio[shot];
-    const [rw, rh] = f.ratio.split('/').map(Number);
-    const img = $('[data-lb-img]');
-    img.src = pic(f.img, 1500, Math.round(1500 * rh / rw), 78);
-    img.alt = f.alt;
-    $('[data-lb-cap]').textContent = `${f.title}, ${K.types[f.type].label.toLowerCase()}`;
-  };
-  folio.addEventListener('click', e => {
-    const b = e.target.closest('[data-shot]');
-    if (!b) return;
-    showShot(+b.dataset.shot);
-    lb.showModal();
-    K.lock(true);
-  });
-  $('[data-lb-prev]').addEventListener('click', () => showShot(shot - 1));
-  $('[data-lb-next]').addEventListener('click', () => showShot(shot + 1));
-  $('[data-lb-close]').addEventListener('click', () => lb.close());
-  lb.addEventListener('keydown', e => {
-    if (e.key === 'ArrowLeft') showShot(shot - 1);
-    if (e.key === 'ArrowRight') showShot(shot + 1);
-  });
-  lb.addEventListener('close', () => K.lock(false));
   K.lock = on => {
     document.body.classList.toggle('is-locked', on);
     if (K.lenis) K.lenis[on ? 'stop' : 'start']();
@@ -418,7 +266,7 @@
   filters.addEventListener('change', () => render());
   filters.addEventListener('submit', e => e.preventDefault());
   /* The reset button goes away once pressed, so focus moves to "Semua". */
-  filters.addEventListener('reset', () => setTimeout(() => { render(true); $('input[name="type"]', filters).focus({ preventScroll: true }); }));
+  filters.addEventListener('reset', () => setTimeout(() => { render(true); $('[data-type-chips]').scrollLeft = 0; $('input[name="type"]', filters).focus({ preventScroll: true }); }));
   $('[data-reset]').addEventListener('click', () => filters.reset());
 
   $$('[data-show]').forEach(b => b.addEventListener('click', () => {
@@ -484,41 +332,22 @@
     f.innerHTML = `<b class="gulung__bayang"></b><div class="filem"><div class="filem__jalur"><i></i>${Array.from({ length: +g.dataset.gulung }, (_, i) => `<span><img src="${pic(frames[(i * 5 + k * 3) % frames.length], 150, 183, 60)}" width="150" height="183" loading="lazy" alt=""></span>`).join('')}</div></div>`;
   });
 
-  /* ---------- Things lying about on the table ---------- */
-  /* ---------- Things on the table: choosing a session changes the picture, price, hours and areas of that thing ---------- */
+  /* ---------- Shoot types: choosing a session changes the picture, price, hours and areas ---------- */
   const SHORT_PLACE = { 'Kuala Lumpur': 'KL', 'Pulau Pinang': 'P. Pinang' };
-  const hoursNow = s => { const m = s.match(/^(\d+) jam(?: (\d+) minit)?/); return [m[1] + (m[2] ? '½' : ''), +m[1] + (m[2] ? m[2] / 60 : 0)]; };
   $$('[data-jenis]').forEach(card => {
-    const type = card.dataset.jenis, box = $('[data-pilihan]', card), img = $('[data-gambar]', card), badge = $('.lencana', card);
+    const type = card.dataset.jenis, box = $('[data-pilihan]', card), img = $(`[data-foto="${type}"] [data-gambar]`);
     const list = K.sessions.filter(s => s.type === type).sort((a, b) => a.price - b.price);
-    const first = img && { src: img.src, alt: img.alt };
+    const first = { src: img.src, alt: img.alt };
     let wanted = '';
     box.innerHTML = list.map((s, i) => `<button type="button" aria-pressed="${!i}" data-sesi-kad="${s.id}">${s.pendek}</button>`).join('');
     const fill = (s, byHand) => {
-      const [text, hours] = hoursNow(s.hours);
       $('[data-nama]', card).textContent = s.name;
       $('[data-rm]', card).textContent = rm(s.price);
       $('[data-jam-penuh]', card).textContent = `, ${s.hours}`;
-      $('[data-jam]', card).textContent = text;
-      card.style.setProperty('--jarum', (-120 + hours * 30).toFixed(0) + 'deg');
       $('[data-book-session]', card).dataset.bookSession = s.id;
       $('[data-kawasan]', card).innerHTML = K.places.map(p => (s.places.includes(p) ? `<li>${ic('kawasan')}${SHORT_PLACE[p] || p}</li>` : `<li class="tiada"><s>${SHORT_PLACE[p] || p}</s><span class="sr"> tidak ditawarkan</span></li>`)).join('');
       if (!byHand) return;
       $$('button', box).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sesiKad === s.id)));
-      /* The photo of the chosen session takes the large window of the frame. */
-      const windows = $$('figure[data-sesi]', card);
-      windows.forEach(f => {
-        const big = f.dataset.sesi === s.id;
-        if (f.classList.contains('is-atas') === big) return;
-        f.classList.toggle('is-atas', big);
-        if (!moving()) return;
-        /* The photo that was here stays underneath until the new one has covered it. */
-        const was = windows.find(x => x !== f), turn = f._giliran = {}, done = () => { if (f._giliran === turn) f.style.backgroundImage = ''; }; /* only the latest change may clear it */
-        f.style.backgroundImage = `url("${$('img', was).src}")`;
-        $('img', f).animate([{ clipPath: 'inset(0 100% 0 0)', transform: 'translateX(-14%)' }, { clipPath: 'inset(0)', transform: 'none' }], { duration: big ? 760 : 520, easing: 'cubic-bezier(.77, 0, .175, 1)' }).finished.then(done, done);
-      });
-      if (moving()) $('.lencana__muka', badge).animate([{ scale: 1.22, rotate: '-9deg' }, { scale: .96, rotate: '2deg', offset: .6 }, { scale: 1, rotate: '0deg' }], { duration: 420, easing: 'cubic-bezier(.23, 1, .32, 1)' });
-      if (!img) return;
       const home = s === list[0], next = home ? first.src : pic(s.img, +img.getAttribute('width'), +img.getAttribute('height'), 74), load = new Image();
       wanted = next;
       load.onload = () => {
@@ -538,18 +367,15 @@
     });
   });
 
-  /* On small screens "Apa yang termasuk" trades places with the price, inside the card. */
-  const shares = matchMedia('(max-width: 900px), (max-height: 820px)');
+  /* On a phone "Apa yang termasuk" trades places with the description and the session picker. */
+  const shares = matchMedia('(max-width: 900px)');
   $$('[data-termasuk]').forEach(b => {
-    const box = b.closest('.benda__isi'), set = open => { box.classList.toggle('is-buka', open); b.setAttribute('aria-expanded', String(open)); $$('.pilihan, .btn--garis', box).forEach(e => { e.inert = open; }); };
+    const box = b.closest('.shoot'), set = open => { box.classList.toggle('is-buka', open); b.setAttribute('aria-expanded', String(open)); $('.shoot__sesi', box).inert = open; };
     shares.addEventListener('change', () => set(false));
     b.addEventListener('click', () => set(!box.classList.contains('is-buka')));
     box.addEventListener('keydown', e => { if (e.key === 'Escape' && box.classList.contains('is-buka')) { e.stopPropagation(); set(false); b.focus(); } });
   });
 
-  const scrap = (n, k) => Array.from({ length: n }, (_, i) => `<img src="${pic(frames[(i * 7 + k * 2) % frames.length], 208, 148, 55)}" width="208" height="148" loading="lazy" alt="">`).join('');
-  $$('[data-jalur]').forEach((e, k) => { e.innerHTML = scrap(+e.dataset.jalur, k + 1); });
-  $$('[data-kontak]').forEach(e => { e.innerHTML = scrap(24, 5); });
 
   /* ---------- Team ---------- */
   $('[data-team]').innerHTML = K.team.map(m => `<li class="pas"><i class="pas__tali" aria-hidden="true"></i><div class="pas__kad" data-tilt>
@@ -622,13 +448,20 @@
     const [k, id, m] = el.choice.value.split(':');
     return k === 'p' ? { ...K.plans[id], price: K.plans[id][m], video: m === 'video' } : null;
   };
+  /* Sessions of this shoot type, or the packages: tickets with the hours and the price on them. Moving to the other list lets go of the old choice. */
+  const tiket = $('[data-tiket]'), suisDaftar = $$('[data-daftar]', form);
+  let daftar = 'sesi';
   function fillItems(keep) {
-    const type = el.btype.value;
-    el.choice.innerHTML = '<option value="">Belum pasti, bantu saya pilih</option>' +
-      `<optgroup label="Sesi ${K.types[type].label.toLowerCase()}">${K.sessions.filter(s => s.type === type).map(s => `<option value="s:${s.id}">${s.name}, ${rm(s.price)}</option>`).join('')}</optgroup>` +
-      `<optgroup label="Pakej">${Object.entries(K.plans).map(([id, p]) => ['gambar', 'video'].map(m => `<option value="p:${id}:${m}">${p.name}${m === 'video' ? ' dengan video' : ''}, ${rm(p[m])}</option>`).join('')).join('')}</optgroup>`;
-    el.choice.value = keep || '';
-    if (el.choice.selectedIndex < 0) el.choice.value = '';
+    if (keep) daftar = keep.startsWith('p:') ? 'pakej' : 'sesi';
+    const kad = (v, nama, kecil, harga) => `<label><input type="radio" name="choice" value="${v}"><span><b>${nama}</b><small>${kecil}</small>${harga ? `<em>${harga}</em>` : ''}</span></label>`;
+    tiket.innerHTML = daftar === 'pakej'
+      ? ['gambar', 'video'].map(m => Object.entries(K.plans).map(([id, p]) => kad(`p:${id}:${m}`, p.name, m === 'video' ? 'Gambar dan video' : 'Gambar', rm(p[m]))).join('')).join('')
+      : K.sessions.filter(s => s.type === el.btype.value).map(s => kad('s:' + s.id, s.name, s.hours, rm(s.price))).join('') + kad('', 'Belum pasti', 'Kami bantu awak pilih');
+    tiket.classList.toggle('borang__kad--pakej', daftar === 'pakej');
+    suisDaftar.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.daftar === daftar)));
+    const pilih = $$('input', tiket).find(x => x.value === (keep || '')) || (daftar === 'sesi' && $$('input', tiket).pop());
+    if (pilih) pilih.checked = true;
+    if ($('#e-choice').textContent) check('choice');
     fillPlaces();
   }
   function fillPlaces() {
@@ -672,19 +505,26 @@
       price: s ? rm(s.price) : p ? rm(p.price) : '',
       date: kal.sebut(),
       loc: el.loc.value,
-      who: who ? who.name + (el.ganti.checked ? ', atau pengganti' : '') : 'Sesiapa yang ada',
+      who: K.slot.perlu(el.choice.value).orang > 1
+        ? who ? `${who.name}${el.ganti.checked ? ' atau pengganti,' : ''} dan seorang lagi` : 'Dua orang yang ada'
+        : who ? who.name + (el.ganti.checked ? ', atau pengganti' : '') : 'Sesiapa yang ada',
       name: el.name.value.trim()
     };
     ganti.hidden = !who;
     if (who) $('span', ganti).textContent = `Kalau ${who.name} tidak dapat, jurugambar lain boleh menggantikan.`;
-    for (const k in out) $(`[data-s="${k}"]`, slip).textContent = out[k];
+    for (const k in out) {
+      const d = $(`[data-s="${k}"]`, slip);
+      d.textContent = out[k] || (k === 'price' ? 'Ikut sesi yang dipilih' : 'Belum diisi');
+      d.classList.toggle('is-kosong', !out[k]);
+    }
     showSlip(pic(s ? s.img : K.types[type].img, 720, 480));
   }
 
   /* time is a group of radios and setuju a tick box, so value and place are asked for by name. */
   const nilai = n => (n === 'setuju' ? (el.setuju.checked ? 'ya' : '') : el[n].value);
-  const tempat = n => (n === 'time' ? $('[data-waktu]', form) : el[n]);
+  const tempat = n => (n === 'time' ? $('[data-waktu]', form) : n === 'choice' ? tiket : el[n]);
   const rules = {
+    choice: () => daftar === 'pakej' && !$('input:checked', tiket) ? 'Pilih satu pakej. Kalau belum pasti, tekan Sesi, kemudian Belum pasti.' : '',
     loc: v => v ? '' : 'Pilih kawasan shoot.',
     date: v => !v ? 'Pilih tarikh shoot.' : v < el.date.min ? `Kami perlukan sekurang-kurangnya ${K.slot.NOTIS} hari untuk menyemak dan membalas. Pilih tarikh yang lebih lewat.` : kal.hujung() > el.date.max ? 'Tarikh ini terlalu jauh. Kami buka jadual setahun ke depan.' : kal.sah() ? '' : 'Tarikh ini penuh. Pilih tarikh lain.',
     time: v => v || !el.date.value ? '' : 'Pilih masa mula.',
@@ -725,6 +565,55 @@
     jurugambar: el.who.value, boleh_ganti: !el.who.value || el.ganti.checked, nama: el.name.value.trim(), telefon: el.tel.value.replace(/\D/g, '').replace(/^(?:60|0)/, '60'), nota: el.msg.value.trim(), setuju: el.setuju.checked,
     sumber: el.sumber.value, promosi: el.promosi.checked
   });
+  /* ---------- Three steps on one sheet. Going on checks only the sheets being left; going back is always free. ---------- */
+  const kertas = $('.borang__kertas', form), muka = $$('[data-muka]', form), tab = $$('[data-tab]', form), DALAM = [['choice', 'loc'], ['date', 'time'], ['name', 'tel', 'emel', 'setuju']];
+  let langkah = 1;
+  const tunjukLangkah = (n, fokus = true) => {
+    const dari = langkah, m = muka[n - 1];
+    langkah = n;
+    muka.forEach((x, i) => x.classList.toggle('is-kini', i === n - 1));
+    tab.forEach((x, i) => {
+      if (i === n - 1) x.setAttribute('aria-current', 'step'); else x.removeAttribute('aria-current');
+      x.classList.toggle('is-siap', i < n - 1);
+      $('[data-tab-siap]', x).textContent = i < n - 1 ? ' (sudah diisi)' : '';
+    });
+    if (n === dari) return;
+    if (moving()) m.animate([{ transform: `translateX(${n > dari ? 34 : -34}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+    if (fokus) {
+      m.focus({ preventScroll: true });
+      const atas = kertas.getBoundingClientRect().top;
+      if (atas < 60 || atas > innerHeight * .6) K.goTo(kertas); /* on a phone the new sheet starts above what is on screen */
+    }
+    document.dispatchEvent(new Event('lensara:layout'));
+  };
+  const keSalah = n => {
+    tunjukLangkah(DALAM.findIndex(x => x.includes(n)) + 1, false);
+    if (n === 'date') kal.fokus(); else if (n === 'time' || n === 'choice') $('input:enabled', tempat(n)).focus(); else el[n].focus();
+  };
+  const keLangkah = n => {
+    if (sibuk) return;
+    unDone();
+    if (n > langkah) {
+      kal.had();
+      const salah = DALAM.slice(langkah - 1, n - 1).flat().filter(x => !check(x));
+      if (salah.length) { keSalah(salah[0]); return; }
+    }
+    tunjukLangkah(n);
+  };
+  tab.forEach(b => b.addEventListener('click', () => keLangkah(+b.dataset.tab)));
+  $$('[data-terus]', form).forEach(b => b.addEventListener('click', () => keLangkah(langkah + 1)));
+  $$('[data-balik]', form).forEach(b => b.addEventListener('click', () => keLangkah(langkah - 1)));
+  /* Enter in a field on the first two sheets means "go on", not "send". */
+  form.addEventListener('keydown', e => { if (e.key === 'Enter' && langkah < 3 && e.target.matches('input')) { e.preventDefault(); keLangkah(langkah + 1); } });
+  suisDaftar.forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.daftar === daftar) return;
+    daftar = b.dataset.daftar;
+    fillItems('');
+    kal.semula();
+    unDone();
+    fillSlip();
+  }));
+
   form.addEventListener('input', e => {
     const n = e.target.name;
     if (n === 'btype') fillItems(el.choice.value);
@@ -735,7 +624,9 @@
   });
   const butang = $('[data-submit]'), namaButang = butang.textContent;
   const tunjuk = (tajuk, isi, baik) => {
-    done.replaceChildren(Object.assign(document.createElement('b'), { textContent: tajuk }), isi);
+    const b = document.createElement('b');
+    b.append(...[tajuk].flat());
+    done.replaceChildren(b, isi);
     done.classList.toggle('is-gagal', !baik);
     form.parentElement.classList.toggle('is-koyak', baik); /* the receipt comes away from the envelope */
     if (baik) snap();
@@ -791,9 +682,7 @@
     if (!bad.length) return true;
     if (sibuk) kunciBorang(false);
     unDone();
-    if (bad[0] === 'date') kal.fokus();
-    else if (bad[0] === 'time') $('input:enabled', tempat('time')).focus();
-    else el[bad[0]].focus();
+    keSalah(bad[0]);
     return false;
   };
   form.addEventListener('submit', async e => {
@@ -826,13 +715,13 @@
       unDone();
       fillSlip();
       $('#e-date').textContent = 'Tarikh itu baru sahaja diambil orang lain. Pilih tarikh atau masa lain; maklumat awak yang lain masih ada.';
-      kal.fokus();
+      keSalah('date');
     } else if (ralat && SALAH[ralat.kod]) {
       const n = SALAH[ralat.kod];
       unDone();
       $('#e-' + n).textContent = 'Maklumat ini tidak diterima. Semak dan betulkan, kemudian hantar semula.';
       tempat(n).setAttribute('aria-invalid', 'true');
-      if (n === 'date') kal.fokus(); else (n === 'time' ? $('input:enabled', tempat('time')) : el[n]).focus();
+      keSalah(n);
     } else if (ralat && ralat.kod) {
       tunjuk(...(SEBAB[ralat.kod] || (ralat.kod === 'belum_sedia' ? SEBAB.cuba_lagi : SEBAB.lain)), false);
     } else if (ralat) {
@@ -846,8 +735,11 @@
       p.append(cubaan ? `Ia sudah masuk ke sistem kami, sama seperti tempahan sebenar. Tiada siapa akan menghubungi awak, dan data ini dipadam selepas ${K.sambungan.simpan} hari. Terima kasih kerana mencuba.` : 'Tarikh belum dikunci. Kami balas dalam satu hari bekerja.');
       const surat = hasil.emel === 'dihantar' ? ` Nombor ini dan pautan status sudah dihantar ke ${el.emel.value.trim()}. Kalau tiada dalam peti masuk, semak folder spam.` : `${hasil.emel === 'sudah' ? ' E-mel untuk tempahan ini sudah diminta sebelum ini. Simpan juga nombor tempahan ini.' : hasil.emel ? ' Kami tidak pasti e-mel itu sampai, jadi simpan nombor tempahan ini.' : ' Simpan nombor tempahan ini.'} Dengan nombor ini dan nombor telefon awak, status boleh dibuka di "Semak tempahan".`;
       p.append(surat);
-      if (alamat && /^https?:$/.test(alamat.protocol) && alamat.origin === location.origin) p.append(' Di situ awak boleh melihat bila tarikh disahkan, deposit dan gambar.', document.createElement('br'), Object.assign(document.createElement('a'), { className: 'btn btn--garis', href: alamat.href, textContent: 'Semak status permintaan' }));
-      tunjuk(`Permintaan${cubaan ? ' cubaan' : ''} diterima. Nombor tempahan awak ${hasil.rujukan}.`, p, true);
+      if (alamat && /^https?:$/.test(alamat.protocol) && alamat.origin === location.origin) p.append(' Di halaman status, awak boleh melihat bila tarikh disahkan, deposit dan gambar.', document.createElement('br'), Object.assign(document.createElement('a'), { className: 'btn btn--garis', href: alamat.href, textContent: 'Semak status permintaan' }));
+      tunjuk([`Permintaan${cubaan ? ' cubaan' : ''} diterima. Nombor tempahan awak `, Object.assign(document.createElement('span'), { className: 'nombor', textContent: hasil.rujukan + '.' })], p, true);
+      /* Stored: the next person at this screen starts without this one's name, note or consent. The receipt keeps showing what was sent. */
+      for (const n of ['name', 'tel', 'emel', 'msg', 'sumber']) el[n].value = '';
+      el.setuju.checked = el.promosi.checked = false;
     }
   });
   /* The button is disabled in the HTML so the form can never submit before this handler exists. */
@@ -861,6 +753,7 @@
     kal.semula();
     unDone();
     fillSlip();
+    tunjukLangkah(1, false);
     jump($('#tempah'));
   }
   document.addEventListener('click', e => {
@@ -938,7 +831,7 @@
   render();
 
   /* ---------- Menu on a phone: each link says what is behind it, counted from the page itself ---------- */
-  const behind = { '#portfolio': `${K.folio.length} gambar`, '#sesi': `dari ${rm(byPrice[0].price)}`, '#cara': `${$$('.langkah li').length} langkah`, '#pakej': `dari ${$('[data-price]').textContent}`, '#soalan': `${$$('.soal details').length} jawapan` };
+  const behind = { '#portfolio': `${K.kisah.length} shoot`, '#sesi': `dari ${rm(byPrice[0].price)}`, '#cara': `${$$('.langkah li').length} langkah`, '#pakej': `dari ${$('[data-price]').textContent}`, '#soalan': `${$$('.soal details').length} jawapan` };
   navLinks.forEach((a, i) => { a.style.setProperty('--i', i); a.insertAdjacentHTML('beforeend', ` <small>${behind[a.hash] || 'Sudah tempah?'}</small>`); });
 
   /* ---------- Questions: the open card folds up while the next one folds out ---------- */

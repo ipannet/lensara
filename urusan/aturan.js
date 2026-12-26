@@ -39,6 +39,11 @@
     const kala = h => (h === 0 ? 'hari ini' : h === 1 ? 'esok' : '');
 
     const juru = id => T.jurugambar.find(x => x.id === id)?.nama || '';
+    /* Pakej satu hari dan dua hari menempah dua jurugambar: jurugambar dan jurugambar2. */
+    const dua = t => t.orang === 2;
+    const pasukan = t => [t.jurugambar, t.jurugambar2].filter(Boolean);
+    const namaPasukan = t => pasukan(t).map(juru).join(' dan ');
+    const bersama = (t, j) => pasukan(t).includes(j);
     const mulaNo = t => MASA.indexOf(t.mula);
     const masa = (m, n) => (n >= 3 ? 'sepanjang hari' : n === 2 ? `${MASA[m]} hingga ${MASA[m + 1]}` : MASA[m]);
     const akhir = t => tambah(t.tarikh, t.hari - 1);
@@ -50,7 +55,7 @@
 
     /* Pangkalan data memberi siapa yang boleh hadir, bukan sebabnya. Sebabnya dicari daripada tempahan lain. */
     const bertindih = (a, b) => a.tarikh <= akhir(b) && b.tarikh <= akhir(a) && mulaNo(a) < mulaNo(b) + b.bahagian && mulaNo(b) < mulaNo(a) + a.bahagian;
-    const alasan = (t, j) => (semua().some(x => x.id !== t.id && x.jurugambar === j && !['baharu', 'batal'].includes(x.status) && !x.tahan_tamat && bertindih(x, t)) ? 'ada shoot lain' : 'tidak bekerja');
+    const alasan = (t, j) => (semua().some(x => x.id !== t.id && bersama(x, j) && !['baharu', 'batal'].includes(x.status) && !x.tahan_tamat && bertindih(x, t)) ? 'ada shoot lain' : 'tidak bekerja');
 
     /* Giliran bercakap: sudah dibalas dan pelanggan belum menjawab, atau sebaliknya. */
     const menungguPelanggan = t => t.status === 'baharu' && !!t.dibalas_pada && !(t.dijawab_pada && Date.parse(t.dijawab_pada) >= Date.parse(t.dibalas_pada));
@@ -68,6 +73,9 @@
       const k = sahkanBoleh(t), m = t.minta_jurugambar;
       if (t.tarikh < hariIni()) return { buat: 'Cadang tarikh lain', sebab: 'Tarikh yang diminta sudah lepas.' };
       if (!t.pilihan) return { buat: 'Tetapkan sesi', sebab: 'Pelanggan belum pasti sesi yang sesuai.' };
+      if (dua(t)) return !k.length ? { buat: 'Cadang tarikh lain', sebab: `Pakej ini perlu dua jurugambar, tetapi ${m ? `${juru(m)} dan seorang lagi tidak dapat hadir bersama` : 'tidak cukup orang'} pada hari itu.` }
+        : m && k.includes(m) ? { buat: 'Pilih jurugambar kedua', sebab: `${juru(m)} yang diminta boleh hadir. Pakej ini perlu dua jurugambar.` }
+        : { buat: 'Pilih dua jurugambar', sebab: m ? `${juru(m)} yang diminta ${alasan(t, m)} pada hari itu.` : `${k.length} jurugambar boleh hadir.` };
       if (m && k.includes(m)) return { buat: 'Sahkan tempahan', sebab: `${juru(m)} yang diminta boleh hadir.` };
       if (m) return { buat: k.length ? 'Pilih jurugambar lain' : 'Cadang tarikh lain', sebab: `${juru(m)} yang diminta ${alasan(t, m)} pada hari itu.` };
       return k.length ? { buat: 'Pilih jurugambar', sebab: `${k.length} jurugambar boleh hadir.` } : { buat: 'Cadang tarikh lain', sebab: 'Semua jurugambar penuh pada hari itu.' };
@@ -75,7 +83,7 @@
 
     /* Untuk setiap tempahan: { susun, buat, sebab, masa, nada }. susun kecil = lebih mendesak; di bawah 10 bermakna pengurus perlu bertindak. */
     const arahan = t => {
-      const j = juru(t.jurugambar);
+      const j = namaPasukan(t);
       switch (t.status) {
         case 'baharu': {
           if (menungguPelanggan(t)) return jumlahJam(t.dibalas_pada) >= 24 * T.senyap_hari
@@ -129,7 +137,7 @@
     /* Ayat di bawah tajuk: hanya bila ada shoot hari ini atau esok. */
     const ringkas = x => {
       const dekat = shootNanti(x), ini = dekat.filter(t => beza(t.tarikh) <= 0), y = ini.length ? ini : dekat.filter(t => beza(t.tarikh) === 1), w = ini.length ? 'hari ini' : 'esok';
-      return !y.length ? '' : y.length === 1 ? `Shoot ${w}: ${y[0].nama}, ${masa(mulaNo(y[0]), y[0].bahagian)}, bersama ${juru(y[0].jurugambar)} di ${y[0].kawasan}.` : `${y.length} shoot ${w}: ${y.map(t => t.nama).join(', ')}.`;
+      return !y.length ? '' : y.length === 1 ? `Shoot ${w}: ${y[0].nama}, ${masa(mulaNo(y[0]), y[0].bahagian)}, bersama ${namaPasukan(y[0])} di ${y[0].kawasan}.` : `${y.length} shoot ${w}: ${y.map(t => t.nama).join(', ')}.`;
     };
 
     /* Carian: nama, sesi, nombor rujukan, atau nombor telefon dalam apa-apa bentuk. */
@@ -149,7 +157,7 @@
           const x = halangan(t), lagi = menungguPelanggan(t);
           if (x === 'sesi') return [m(lagi ? 'Tanya semula tentang sesi yang dia mahu' : 'Tanya pelanggan tentang sesi yang dia mahu'), b('Pilih sesi yang dipersetujui')];
           if (x === 'tarikh') return [m(lagi ? 'Tanya semula tentang tarikh lain' : 'Cadangkan tarikh lain kepada pelanggan'), b('Tukar tarikh selepas dia setuju')];
-          return lagi ? [m('Tanya semula kalau dia lama tidak menjawab'), b('Bila dia setuju, pilih jurugambar dan sahkan')] : [b('Pilih jurugambar dan sahkan')];
+          return lagi ? [m('Tanya semula kalau dia lama tidak menjawab'), b(`Bila dia setuju, pilih ${dua(t) ? 'dua ' : ''}jurugambar dan sahkan`)] : [b(`Pilih ${dua(t) ? 'dua ' : ''}jurugambar dan sahkan`)];
         }
         case 'tunggu_deposit': {
           const habis = Date.parse(t.tahan_hingga) <= kini();
@@ -168,7 +176,7 @@
       switch (t.status) {
         case 'baharu':
           if (halangan(t) === 'sesi') return 'Harga dan deposit mengikut sesi ini.';
-          if (halangan(t) === 'tarikh') return t.minta_jurugambar && !t.boleh_ganti ? `Pelanggan hanya mahu ${juru(t.minta_jurugambar)}.` : 'Semasa memilih tarikh, awak akan nampak siapa yang boleh hadir.';
+          if (halangan(t) === 'tarikh') return t.minta_jurugambar && !t.boleh_ganti ? (dua(t) ? `Pelanggan mahu ${juru(t.minta_jurugambar)} sebagai salah seorang jurugambar.` : `Pelanggan hanya mahu ${juru(t.minta_jurugambar)}.`) : 'Semasa memilih tarikh, awak akan nampak siapa yang boleh hadir.';
           return `Selepas disahkan, tarikh ditahan ${hadDekat(t) ? `sampai ${saat(hadDekat(t))} sahaja` : `${T.tahan_hari} hari`} sementara menunggu deposit ${rm(t.deposit)}.`;
         case 'tunggu_deposit': return beza(t.tarikh) < 0 ? 'Kalau shoot itu tidak berlaku, batalkan tempahan ini di bawah.' : Date.parse(t.tahan_hingga) <= kini() ? 'Deposit yang lewat masih boleh diterima selagi tarikhnya belum diambil orang lain.' : 'Tarikh dikunci sebaik deposit penuh direkod.';
         case 'dikunci': return lepas(t) ? 'Selepas ini kerja sunting boleh bermula.' : `Tarikh ini milik ${t.nama}. Selepas ${tarikh(akhir(t))}, tandakan di sini bahawa shoot sudah selesai.`;
@@ -178,19 +186,19 @@
       }
     };
 
-    /* Mesej yang sedia dihantar. Pengurus menyemak dan menekan hantar sendiri. pilih: jurugambar yang sedang dipilih dalam panel. */
+    /* Mesej yang sedia dihantar. Pengurus menyemak dan menekan hantar sendiri. pilih: jurugambar yang sedang dipilih dalam panel, seorang atau senarai. */
     const mesej = (t, pilih) => { const x = tulis(t, pilih); return x + (T.cubaan && /RM /.test(x) ? ' Ini tempahan percubaan, jadi jangan bayar apa-apa.' : '') + pautanStatus(t); };
     /* Mesej "gambar siap" sudah membawa pautan gambar; dua pautan hanya mengelirukan. */
     const pautanStatus = t => (pautan && t.kod && ['baharu', 'tunggu_deposit', 'dikunci', 'sudah_shoot', 'menyunting'].includes(t.status) ? ` Semak status tempahan awak di sini: ${pautan(t)}` : '');
     const ingat = t => t.diberitahu && beza(hariBagi(t.tahan_hingga)) <= 1;
     const tulis = (t, pilih) => {
-      const h = 'Hai ' + t.nama.split(' ')[0], d = bila(t, true), k = sahkanBoleh(t), m = t.minta_jurugambar, j = juru(t.jurugambar || pilih || (k.includes(m) ? m : k.length === 1 ? k[0] : null));
+      const h = 'Hai ' + t.nama.split(' ')[0], d = bila(t, true), k = sahkanBoleh(t), m = t.minta_jurugambar, p = [].concat(pilih || []), siap = p.length ? p : k.includes(m) ? [m] : k.length === (t.orang || 1) ? k : [], j = namaPasukan(t) || siap.map(juru).join(' dan ') + (dua(t) && siap.length === 1 ? ' dan seorang lagi jurugambar' : '');
       switch (t.status) {
         case 'baharu':
           if (menungguPelanggan(t)) return `${h}, sekadar bertanya semula tentang permintaan awak (${t.rujukan}) untuk ${d}. ${{ sesi: 'Sesi mana yang awak mahu?', tarikh: 'Tarikh itu tidak dapat kami penuhi. Boleh kami cadangkan tarikh lain?' }[halangan(t)] || 'Masih berminat?'}`;
           if (halangan(t) === 'sesi') return `${h}, terima kasih kerana menghubungi Lensara. Boleh saya tahu lebih lanjut supaya saya boleh cadangkan sesi yang sesuai?`;
           if (k.length) return `${h}, terima kasih kerana memilih Lensara. ${j || 'Kami'} boleh hadir pada ${d} untuk ${sesi(t)} di ${t.kawasan}. Harganya ${rm(t.harga)}. Tarikh dikunci dengan deposit ${rm(t.deposit)} ${hadDekat(t) ? `sebelum ${saat(hadDekat(t))}` : `dalam masa ${T.tahan_hari} hari`}.`;
-          return `${h}, terima kasih kerana memilih Lensara. ${t.tarikh < hariIni() ? 'Tarikh yang awak minta sudah lepas' : `${m ? `${juru(m)} tidak dapat hadir` : 'Kami sudah penuh'} pada ${d}`}. Boleh kami cadangkan tarikh lain?`;
+          return `${h}, terima kasih kerana memilih Lensara. ${t.tarikh < hariIni() ? 'Tarikh yang awak minta sudah lepas' : `${dua(t) ? 'Kami tidak cukup jurugambar untuk pakej ini' : m ? `${juru(m)} tidak dapat hadir` : 'Kami sudah penuh'} pada ${d}`}. Boleh kami cadangkan tarikh lain?`;
         case 'tunggu_deposit': return beza(t.tarikh) < 0 ? `${h}, deposit untuk tempahan awak pada ${d} belum lengkap dalam rekod kami. Boleh kami semak bersama awak?` : Date.parse(t.tahan_hingga) <= kini() ? `${h}, tempoh deposit untuk ${d} sudah tamat. Masih mahu tarikh ini? Depositnya ${rm(depositKurang(t))}.` : `${h}, ${ingat(t) ? 'sekadar mengingatkan: ' : ''}${d} ${ingat(t) ? 'kami tahan' : `bersama ${j} sudah kami tahan`} untuk awak sampai ${saat(t.tahan_hingga)}. ${t.dibayar > 0 ? 'Baki depositnya' : 'Depositnya'} ${rm(depositKurang(t))}.`;
         case 'dikunci': return lepas(t) ? `${h}, adakah sesi awak pada ${d} bersama ${j} berjalan seperti dirancang?` : `${h}, tarikh awak sudah dikunci: ${d} bersama ${j}. Jumpa nanti!`;
         case 'sudah_shoot': case 'menyunting': return `${h}, terima kasih untuk sesi bersama ${j}. Gambar awak sedang kami siapkan${beza(janji(t)) >= 0 ? ` dan akan sampai sebelum ${tarikh(janji(t))}` : '. Maaf kerana lewat daripada yang dijanjikan'}.${t.baki > 0 ? ` Baki ${rm(t.baki)} belum ada dalam rekod kami.` : ''}`;
@@ -203,9 +211,16 @@
     /* Tukar tarikh selepas dikunci: percuma sekali, kalau masih cukup awal. */
     const tukarPercuma = t => !t.tukar_percuma_guna && beza(t.tarikh) >= T.tukar_had_hari;
     /* Siapa boleh hadir pada tarikh lain. jadual: jawapan fungsi "jadual"; slot tempahan ini sendiri tidak dikira. */
-    const lapang = (t, jadual, tk, m) => T.jurugambar.filter(j => j.aktif && (t.boleh_ganti || !t.minta_jurugambar || t.minta_jurugambar === j.id)).filter(j => {
+    const lapang = (t, jadual, tk, m) => {
+      const x = bebas(t, jadual, tk, m), mahu = !t.boleh_ganti && t.minta_jurugambar;
+      if (dua(t)) return x.length < 2 || (mahu && !x.includes(mahu)) ? [] : x;
+      return mahu ? x.filter(j => j === mahu) : x;
+    };
+    const bebas = (t, jadual, tk, m) => T.jurugambar.filter(j => j.aktif || bersama(t, j.id)).filter(j => {
+      /* Orang asal yang tidak aktif lagi tiada dalam jadual awam, jadi shootnya yang lain dicari daripada senarai tempahan. */
+      if (!j.aktif) return !semua().some(x => x.id !== t.id && mengambil(x) && bersama(x, j.id) && bertindih(x, { ...t, tarikh: tk, mula: MASA[m] }));
       for (let h = 0; h < t.hari; h++) {
-        const hari = tambah(tk, h), sendiri = !['baharu', 'batal'].includes(t.status) && t.jurugambar === j.id && hari >= t.tarikh && hari <= akhir(t);
+        const hari = tambah(tk, h), sendiri = !['baharu', 'batal'].includes(t.status) && bersama(t, j.id) && hari >= t.tarikh && hari <= akhir(t);
         for (let b = m; b < m + t.bahagian; b++) if ((jadual[j.id]?.[hari] || []).includes(b) && !(sendiri && b >= mulaNo(t) && b < mulaNo(t) + t.bahagian)) return false;
       }
       return true;
@@ -227,10 +242,10 @@
        petak yang diambil tetapi tiada tempahannya ialah petak yang ditutup pengurus. Hari yang sudah lepas tidak ada dalam jawapan itu. */
     const jadualMinggu = (dari, jadual) => {
       const hari = Array.from({ length: 7 }, (_, i) => tambah(dari, i)), ada = semua().filter(t => mengambil(t) && t.tarikh <= hari[6] && akhir(t) >= dari);
-      return T.jurugambar.filter(j => j.aktif || ada.some(t => t.jurugambar === j.id)).map(j => ({ id: j.id, nama: j.nama, hari: hari.map(s => {
+      return T.jurugambar.filter(j => j.aktif || ada.some(t => bersama(t, j.id))).map(j => ({ id: j.id, nama: j.nama, hari: hari.map(s => {
         const petak = [];
         for (let b = 0; b < 3; b++) {
-          const t = ada.find(x => x.jurugambar === j.id && pada(x, s) && kena(x, b)), jenis = t ? (t.status === 'tunggu_deposit' ? 'ditahan' : 'dikunci') : (jadual[j.id]?.[s] || []).includes(b) ? 'tutup' : 'kosong', d = petak[petak.length - 1];
+          const t = ada.find(x => bersama(x, j.id) && pada(x, s) && kena(x, b)), jenis = t ? (t.status === 'tunggu_deposit' ? 'ditahan' : 'dikunci') : (jadual[j.id]?.[s] || []).includes(b) ? 'tutup' : 'kosong', d = petak[petak.length - 1];
           if (d && jenis !== 'kosong' && d.jenis === jenis && d.id === t?.id) d.n++;
           else petak.push({ jenis, mula: b, n: 1, ...(t && { id: t.id, nama: t.nama }) });
         }
@@ -241,12 +256,12 @@
     const duaTempat = dari => {
       const keluar = [];
       for (const j of T.jurugambar) for (let i = 0; i < 7; i++) {
-        const s = tambah(dari, i), x = s < hariIni() ? [] : semua().filter(t => mengambil(t) && t.jurugambar === j.id && pada(t, s)).sort((a, b) => mulaNo(a) - mulaNo(b));
+        const s = tambah(dari, i), x = s < hariIni() ? [] : semua().filter(t => mengambil(t) && bersama(t, j.id) && pada(t, s)).sort((a, b) => mulaNo(a) - mulaNo(b));
         if (new Set(x.map(t => t.kawasan)).size > 1) keluar.push({ tajuk: `${j.nama} ke dua tempat`, ayat: `${tarikh(s)}: ${x.map(t => `${masa(mulaNo(t), t.bahagian)} di ${t.kawasan}`).join(', ')}. Pastikan masa perjalanannya cukup.` });
       }
       return keluar;
     };
-    const halangTutup = (j, dari, hingga, bahagian) => semua().filter(t => mengambil(t) && t.jurugambar === j && t.tarikh <= hingga && akhir(t) >= dari && bahagian.some(b => kena(t, MASA.indexOf(b)))).sort((a, b) => hariMs(a.tarikh) - hariMs(b.tarikh) || mulaNo(a) - mulaNo(b));
+    const halangTutup = (j, dari, hingga, bahagian) => semua().filter(t => mengambil(t) && bersama(t, j) && t.tarikh <= hingga && akhir(t) >= dari && bahagian.some(b => kena(t, MASA.indexOf(b)))).sort((a, b) => hariMs(a.tarikh) - hariMs(b.tarikh) || mulaNo(a) - mulaNo(b));
 
     /* ---------- Pelanggan ---------- */
     /* Satu orang bagi setiap profil. Nama yang dipakai ialah nama pada tempahan terbaharu; nama lain disebut dalam profil. */
@@ -269,17 +284,17 @@
       const y = x.filter(s => URUT.includes(s.jenis) && (s.jenis === 'semula' || beza(s.tarikh) >= (s.jenis === 'ulasan' ? -180 : 0))).sort((a, b) => URUT.indexOf(a.jenis) - URUT.indexOf(b.jenis) || hariMs(a.tarikh) - hariMs(b.tarikh) || a.id - b.id);
       return y.map(s => {
         const h = beza(s.tarikh);
-        return { ...s, buat: SUSULAN[s.jenis], sebab: s.jenis === 'ulasan' ? 'Gambar dan bayaran sudah selesai.' : s.jenis === 'semula' ? `Hampir setahun sejak shoot pada ${tarikh(s.tarikh)}.` : `Shoot ${kala(h) || `${h} hari lagi`} bersama ${juru(s.jurugambar)}.` };
+        return { ...s, buat: SUSULAN[s.jenis], sebab: s.jenis === 'ulasan' ? 'Gambar dan bayaran sudah selesai.' : s.jenis === 'semula' ? `Hampir setahun sejak shoot pada ${tarikh(s.tarikh)}.` : `Shoot ${kala(h) || `${h} hari lagi`} bersama ${namaPasukan(s)}.` };
       });
     };
     const mesejSusulan = (t, jenis) => {
       const h = 'Hai ' + t.nama.split(' ')[0];
       if (jenis === 'ulasan') return tulis(t);
-      if (jenis === 'semula') return `${h}, hampir setahun sejak sesi ${sesi(t)} awak bersama ${juru(t.jurugambar)}. Kalau mahu menempah lagi, tarikh kosong ada di ${laman} Kalau awak tidak mahu menerima mesej seperti ini lagi, beritahu sahaja.`;
-      const x = `${h}, sekadar mengingatkan sesi awak pada ${bila(t, true)} bersama ${juru(t.jurugambar)} di ${t.kawasan}.${t.baki > 0 ? ` Bakinya ${rm(t.baki)}, dibayar pada hari shoot.` : ''}`;
+      if (jenis === 'semula') return `${h}, hampir setahun sejak sesi ${sesi(t)} awak bersama ${namaPasukan(t)}. Kalau mahu menempah lagi, tarikh kosong ada di ${laman} Kalau awak tidak mahu menerima mesej seperti ini lagi, beritahu sahaja.`;
+      const x = `${h}, sekadar mengingatkan sesi awak pada ${bila(t, true)} bersama ${namaPasukan(t)} di ${t.kawasan}.${t.baki > 0 ? ` Bakinya ${rm(t.baki)}, dibayar pada hari shoot.` : ''}`;
       return x + (T.cubaan && t.baki > 0 ? ' Ini tempahan percubaan, jadi jangan bayar apa-apa.' : '') + pautanStatus(t);
     };
 
-    return { julat, singkat, jadualMinggu, belumSah, duaTempat, halangTutup, orang, susulan, mesejSusulan, LANGKAH, NAMA, TUGAS, SUMBER, MASA, hariIni, beza, tambah, tarikh, hariBagi, jam, saat, lama, rm, telefon, juru, bila, masa, mulaNo, akhir, sesi, lepas, janji, sahkanBoleh, menungguPelanggan, sen, depositKurang, bukaDeposit, arahan, perlu, belumDiberitahu, tugas, pertama, kumpulkan, shootNanti, ringkas, langkahKerja, tutup, susun, padan, ayat, mesej, tukarPercuma, lapang };
+    return { julat, singkat, jadualMinggu, belumSah, duaTempat, halangTutup, orang, susulan, mesejSusulan, LANGKAH, NAMA, TUGAS, SUMBER, MASA, hariIni, beza, tambah, tarikh, hariBagi, jam, saat, lama, rm, telefon, juru, dua, namaPasukan, bila, masa, mulaNo, akhir, sesi, lepas, janji, sahkanBoleh, menungguPelanggan, sen, depositKurang, bukaDeposit, arahan, perlu, belumDiberitahu, tugas, pertama, kumpulkan, shootNanti, ringkas, langkahKerja, tutup, susun, padan, ayat, mesej, tukarPercuma, lapang };
   };
 })();

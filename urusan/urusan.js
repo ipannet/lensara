@@ -24,7 +24,7 @@
     talian: 'Tiada sambungan. Semak internet, kemudian cuba lagi.', pelayan: 'Pangkalan data tidak menjawab dengan betul. Cuba lagi sebentar lagi.',
     status_salah: 'Tempahan ini sudah berubah di tempat lain, jadi perubahan awak tidak disimpan. Semak keadaan terbaharu ini dahulu.', tiada_tempahan: 'Tempahan ini sudah tiada.', tiada_bayaran: 'Rekod bayaran ini sudah tiada.',
     penuh: 'Masa itu baru sahaja diambil. Pilih jurugambar atau tarikh lain.', tarikh_salah: 'Tarikh itu tidak boleh dipakai. Pilih tarikh lain.', masa_salah: 'Sesi ini tidak muat pada masa itu. Pilih masa yang lebih awal.',
-    jurugambar_salah: 'Jurugambar itu tidak aktif lagi. Pilih orang lain.', tiada_izin_ganti: 'Pelanggan tidak mahu jurugambar lain.', pilih_sesi_dahulu: 'Tetapkan sesi dahulu.', pilihan_salah: 'Sesi itu tidak lagi ditawarkan.', kawasan_salah: 'Sesi itu tidak ditawarkan di kawasan pelanggan.',
+    perlu_dua: 'Pakej ini perlu dua jurugambar yang berlainan.', jurugambar_salah: 'Jurugambar itu tidak aktif lagi. Pilih orang lain.', tiada_izin_ganti: 'Pelanggan tidak mahu jurugambar lain.', pilih_sesi_dahulu: 'Tetapkan sesi dahulu.', pilihan_salah: 'Sesi itu tidak lagi ditawarkan.', kawasan_salah: 'Sesi itu tidak ditawarkan di kawasan pelanggan.',
     tidak_percuma: 'Pertukaran ini tidak lagi percuma. Semak semula, kemudian benarkan kalau awak setuju.', belum_shoot: 'Hari shoot belum lepas.', pautan_salah: 'Pautan mesti bermula dengan https:// dan tiada ruang kosong.', baki_belum: 'Baki belum diterima sepenuhnya.',
     jumlah_salah: 'Tulis jumlah dalam ringgit, contohnya 195 atau 195.50.', lebih_bayar: 'Jumlah ini melebihi baki.', kunci_bercanggah: 'Bayaran yang dihantar tadi sebenarnya sudah disimpan. Semak senarai bayaran dahulu.'
   };
@@ -143,7 +143,7 @@
   const baris = t => { const a = A.arahan(t); return `<li><button type="button" class="slaid slaid--baris" data-buka="${t.id}">
       <span class="slaid__siapa"><strong>${esc(t.nama)}</strong><span>${esc(A.sesi(t))}</span></span><span class="slaid__bila">${A.bila(t)}</span><span class="slaid__keadaan"><b>${A.NAMA[t.status]}</b><span>${esc(A.tutup(t) ? a.sebab : a.buat)}</span></span>${ic('i-kanan')}</button></li>`; };
   const susulBaris = u => `<li><button type="button" class="slaid slaid--baris slaid--kerja" data-susul="${u.id}">${kerjaApa(u)}${siapa(cari(u.id) || u)}${ic('i-kanan')}</button></li>`;
-  const temu = t => { const [, no, bln] = A.tarikh(t.tarikh).split(/,? /), h = A.beza(t.tarikh); return `<li><button type="button" class="slaid temu ${h <= 0 ? 'temu--ini' : ''}" data-buka="${t.id}"><span class="temu__tarikh"><b>${no}</b>${bln}</span><span class="slaid__siapa"><strong>${esc(t.nama)}</strong><span>${esc(A.sesi(t))}, ${A.masa(A.mulaNo(t), t.bahagian)}</span><span>${esc(A.juru(t.jurugambar))}, ${esc(t.kawasan)}</span></span><span class="temu__lagi">${h <= 0 ? 'Hari ini' : h === 1 ? 'Esok' : `${h} hari lagi`}</span></button></li>`; };
+  const temu = t => { const [, no, bln] = A.tarikh(t.tarikh).split(/,? /), h = A.beza(t.tarikh); return `<li><button type="button" class="slaid temu ${h <= 0 ? 'temu--ini' : ''}" data-buka="${t.id}"><span class="temu__tarikh"><b>${no}</b>${bln}</span><span class="slaid__siapa"><strong>${esc(t.nama)}</strong><span>${esc(A.sesi(t))}, ${A.masa(A.mulaNo(t), t.bahagian)}</span><span>${esc(A.namaPasukan(t))}, ${esc(t.kawasan)}</span></span><span class="temu__lagi">${h <= 0 ? 'Hari ini' : h === 1 ? 'Esok' : `${h} hari lagi`}</span></button></li>`; };
   const nanti = t => { const a = A.arahan(t); return `<li><button type="button" class="slaid nanti" data-buka="${t.id}"><strong>${esc(t.nama)}</strong><span>${esc(a.buat)}</span><span>${esc(a.sebab)}</span></button></li>`; };
   const HAD_SISI = 5;
   const lebihan = x => (x.length > HAD_SISI ? `<p class="bantu">Dan ${x.length - HAD_SISI} lagi dalam Tempahan.</p>` : '');
@@ -212,6 +212,8 @@
       case 'baharu':
         if (t.tarikh >= A.hariIni() && !t.pilihan) return { butang: 'Simpan sesi', isi: pilihSesi(t) };
         if (!k.length) return { kotak: 'tukar', butang: 'Tukar tarikh' };
+        /* Dua jurugambar: kotak bertanda, dan yang ketiga ditolak semasa ditekan. */
+        if (A.dua(t)) return { butang: 'Sahkan dan tahan tarikh', isi: `<fieldset class="pilih"><legend>Pilih dua jurugambar</legend>${S.tetapan.jurugambar.filter(j => j.aktif).map(j => { const x = k.includes(j.id); return `<label><input type="checkbox" name="juru" value="${esc(j.id)}" ${x ? '' : 'disabled'} ${x && (m === j.id || k.length === 2) ? 'checked' : ''}><span>${esc(j.nama)}<small>${m === j.id ? 'diminta, ' : ''}${x ? 'boleh hadir' : 'tidak boleh hadir'}</small></span></label>`; }).join('')}</fieldset>` };
         return { butang: 'Sahkan dan tahan tarikh', isi: `<fieldset class="pilih"><legend>Jurugambar</legend>${S.tetapan.jurugambar.filter(j => j.aktif && (t.boleh_ganti || !m || m === j.id)).map(j => { const x = k.includes(j.id); return `<label><input type="radio" name="juru" value="${esc(j.id)}" ${x ? '' : 'disabled'} ${x && (m === j.id || k.length === 1) ? 'checked' : ''}><span>${esc(j.nama)}<small>${m === j.id ? 'diminta, ' : ''}${x ? 'boleh hadir' : 'tidak boleh hadir'}</small></span></label>`; }).join('')}</fieldset>` };
       case 'tunggu_deposit': return { butang: 'Rekod deposit', isi: medanBayar('Jumlah diterima', A.depositKurang(t)) };
       case 'dikunci': return A.lepas(t) ? { butang: 'Tanda sudah shoot' } : {};
@@ -223,16 +225,17 @@
   };
   const pilihan = (x, label) => `<label class="medan">${label}<select name="sebab"><option value="">Pilih sebab</option>${x.map(s => `<option>${s}</option>`).join('')}</select></label>`;
   const borangKotak = (id, tajuk, isi, butang, batal, merah) => `<form class="kad kad--kotak" id="borang-${id}" novalidate><h4 tabindex="-1">${tajuk}</h4>${isi}<p class="ralat" role="alert"></p><div class="deret"><button class="btn btn--sm ${merah ? 'btn--merah' : ''}">${butang}</button><button type="button" class="btn btn--garis" data-kotak="">${batal}</button></div></form>`;
+  const pilihJuru = (nama, label, orang, kini, kelas = '') => `<label class="medan ${kelas}">${label}<select name="${nama}">${orang.map(j => `<option value="${esc(j.id)}" ${j.id === kini ? 'selected' : ''}>${esc(j.nama)}</option>`).join('')}</select></label>`;
   const kotak = t => {
     const s = t.status, x = S.kotak;
     if (x.jenis === 'tukar') {
       const percuma = A.tukarPercuma(t), dikunci = s === 'dikunci';
       x.izin = dikunci && !percuma; /* yang ditunjuk kepada pengurus; dihantar semasa menyimpan */
       const nota = s === 'baharu' ? 'Hubungi pelanggan dahulu. Simpan di sini selepas dia setuju dengan tarikh baharu.' : s === 'tunggu_deposit' ? 'Tempoh deposit bermula semula untuk tarikh baharu.' : percuma ? 'Pertukaran tarikh ini percuma, sekali sahaja.' : t.tukar_percuma_guna ? 'Pertukaran percuma sudah digunakan. Teruskan hanya kalau awak benarkan.' : `Kurang ${S.tetapan.tukar_had_hari} hari sebelum shoot, jadi tidak lagi percuma. Teruskan hanya kalau awak benarkan.`;
-      const orang = S.tetapan.jurugambar.filter(j => j.id === t.jurugambar || j.aktif && (t.boleh_ganti || !t.minta_jurugambar || t.minta_jurugambar === j.id));
+      const orang = S.tetapan.jurugambar.filter(j => j.id === t.jurugambar || j.id === t.jurugambar2 || j.aktif && (A.dua(t) || t.boleh_ganti || !t.minta_jurugambar || t.minta_jurugambar === j.id));
       return borangKotak('tukar', 'Tukar tarikh', `<p>${nota}</p><div class="medan-dua"><label class="medan">Tarikh baharu<input type="date" name="tarikh" value="${t.tarikh >= A.hariIni() ? t.tarikh : ''}" min="${A.hariIni()}" max="${A.tambah(A.hariIni(), 800)}" required></label>
         <label class="medan">Masa<select name="mula">${A.MASA.map((m, i) => (i + t.bahagian > 3 ? '' : `<option value="${m}" ${m === t.mula ? 'selected' : ''}>${besar(A.masa(i, t.bahagian))}</option>`)).join('')}</select></label></div>
-        ${s === 'baharu' ? '' : `<label class="medan medan-satu">Jurugambar<select name="juru">${orang.map(j => `<option value="${esc(j.id)}" ${j.id === t.jurugambar ? 'selected' : ''}>${esc(j.nama)}</option>`).join('')}</select></label>`}<p class="bantu" id="lapang" role="status"></p>`, dikunci && !percuma ? 'Benarkan dan tukar' : 'Simpan tarikh baharu', 'Jangan tukar');
+        ${s === 'baharu' ? '' : A.dua(t) ? `<div class="medan-dua">${pilihJuru('juru', 'Jurugambar pertama', orang, t.jurugambar)}${pilihJuru('juru2', 'Jurugambar kedua', orang, t.jurugambar2)}</div>` : pilihJuru('juru', 'Jurugambar', orang, t.jurugambar, 'medan-satu')}<p class="bantu" id="lapang" role="status"></p>`, dikunci && !percuma ? 'Benarkan dan tukar' : 'Simpan tarikh baharu', 'Jangan tukar');
     }
     if (x.jenis === 'batal') return s === 'baharu'
       ? borangKotak('batal', 'Tolak permintaan ini?', `<p>Permintaan akan ditutup dan tidak boleh dibuka semula.</p>${pilihan(['Tiada jurugambar yang boleh hadir', 'Pelanggan tukar fikiran', 'Pelanggan tidak menjawab', 'Permintaan berulang'], 'Sebab')}`, 'Ya, tolak', 'Jangan', true)
@@ -285,7 +288,7 @@
         ${S.sibuk && S.sibuk.id !== t.id ? `<p class="bantu bantu--tunggu" role="status">Menunggu ${esc(S.sibuk.rujukan)} (${esc(S.sibuk.nama)}) disimpan dahulu.</p>` : ''}
         ${S.kotak ? kotak(t) : langkah2.length ? `<ol class="buat-buat ${langkah2.length > 1 ? 'buat-buat--no' : ''}">${langkah2.map((l, i) => `<li><h4>${esc(l.tajuk)}</h4>${isiLangkah(l, i)}</li>`).join('')}</ol>` : ''}</div>
       <div class="isi__butir"><section class="kad"><h4>Butiran</h4><dl class="butir">
-          ${t.nota ? butir('i-nota', 'Nota', esc(t.nota)) : ''}${butir('i-jurugambar', 'Jurugambar', esc(t.jurugambar ? A.juru(t.jurugambar) : t.minta_jurugambar ? `Minta ${A.juru(t.minta_jurugambar)}${t.boleh_ganti ? ', boleh diganti' : ' sahaja'}` : 'Sesiapa yang ada'))}${butir('i-kawasan', 'Kawasan', esc(t.kawasan))}
+          ${t.nota ? butir('i-nota', 'Nota', esc(t.nota)) : ''}${butir('i-jurugambar', 'Jurugambar', esc(t.jurugambar ? A.namaPasukan(t) : t.minta_jurugambar ? `Minta ${A.juru(t.minta_jurugambar)}${t.boleh_ganti ? ', boleh diganti' : A.dua(t) ? ' dan seorang lagi' : ' sahaja'}` : A.dua(t) ? 'Dua orang yang ada' : 'Sesiapa yang ada'))}${butir('i-kawasan', 'Kawasan', esc(t.kawasan))}
           ${butir('i-telefon', 'Telefon', `<a href="tel:+${esc(t.telefon)}">${esc(A.telefon(t.telefon))}</a>`)}${butir('i-kamera', 'Rujukan', esc(t.rujukan))}${butir('i-cari', 'Sumber', A.SUMBER[t.sumber] || 'Tidak dijawab')}
           ${/^https:/.test(t.gambar || '') ? butir('i-album', 'Gambar', `<a href="${esc(t.gambar)}" target="_blank" rel="noopener noreferrer">${esc(t.gambar)}</a>`) : ''}</dl>
           ${ubah ? `<div class="deret"><button type="button" class="btn btn--garis" data-kotak="tukar">Tukar tarikh</button>${s === 'baharu' && t.pilihan ? '<button type="button" class="btn btn--garis" data-kotak="sesi">Tukar sesi</button>' : ''}<button type="button" class="btn btn--garis btn--tolak" data-kotak="batal">${s === 'baharu' ? 'Tolak' : 'Batalkan'}</button></div>` : ''}</section>${bayaran(t)}</div>
@@ -297,7 +300,7 @@
     if (S.kotak?.jenis === 'tukar') semakLapang();
   };
   /* Mesej WhatsApp menyebut jurugambar yang sedang dipilih. */
-  const kemasMesej = t => { if (!$('#ucap')) return; const f = $('#borang'), x = ucapan(t, f && new FormData(f).get('juru')); $('#ucap').textContent = x; $('#wa').href = pautWa(t, x); };
+  const kemasMesej = t => { if (!$('#ucap')) return; const f = $('#borang'), x = ucapan(t, f && new FormData(f).getAll('juru')); $('#ucap').textContent = x; $('#wa').href = pautWa(t, x); };
   const lukisSejarah = async t => {
     const s = S, c = cap(t), tulis = x => { const e = $('#sejarah'); if (e && s === S && s.buka === t.id && cap(cari(t.id)) === c) e.innerHTML = x; };
     if (s.sejarah?.c !== c) {
@@ -439,21 +442,26 @@
     if (f.id === 'borang-bayar') return rekodBayaran(t, f, 'baki');
     if (f.id === 'borang-sesi') return simpanSesi(t, f);
     if (f.id === 'borang-tukar') {
-      const tk = f.tarikh.value, m = f.mula.value, j = f.juru?.value || null;
+      const tk = f.tarikh.value, m = f.mula.value, j = f.juru?.value || null, j2 = f.juru2?.value || null;
       if (!tk || tk < A.hariIni()) return ralat(f, 'Pilih tarikh hari ini atau selepasnya.', f.tarikh);
-      if (tk === t.tarikh && m === t.mula && (!j || j === t.jurugambar)) return ralat(f, 'Ini tarikh dan masa yang sama.', f.tarikh);
+      if (tk === t.tarikh && m === t.mula && (!j || j === t.jurugambar) && (!j2 || j2 === t.jurugambar2)) return ralat(f, 'Ini tarikh dan masa yang sama.', f.tarikh);
+      if (j2 && j === j2) return ralat(f, RALAT.perlu_dua, f.juru2);
       const izin = t.status === 'dikunci' && !A.tukarPercuma(t);
       if (izin !== S.kotak.izin) { /* tengah malam berlalu semasa borang terbuka */
-        lukisPanel(); const b = $('#borang-tukar'); b.tarikh.value = tk; b.mula.value = m; if (j) b.juru.value = j;
+        lukisPanel(); const b = $('#borang-tukar'); b.tarikh.value = tk; b.mula.value = m; if (j) b.juru.value = j; if (j2) b.juru2.value = j2;
         S.kotor = true; semakLapang(); return ralat(b, RALAT.tidak_percuma, b.tarikh);
       }
-      return jalankan(t, f, 'urusan_tukar_tarikh', { p_id: t.id, p_tarikh: tk, p_mula: m, p_jurugambar: j, p_izin: izin }, k => k.tarikh === tk && k.mula === m && (!j || k.jurugambar === j), k => `tarikh sekarang ${A.bila(k)}`);
+      return jalankan(t, f, 'urusan_tukar_tarikh', { p_id: t.id, p_tarikh: tk, p_mula: m, p_jurugambar: j, p_izin: izin, ...(j2 && { p_kedua: j2 }) }, k => k.tarikh === tk && k.mula === m && (!j || k.jurugambar === j) && (!j2 || k.jurugambar2 === j2), k => `tarikh sekarang ${A.bila(k)}`);
     }
     if (f.id !== 'borang') return;
     switch (t.status) {
       case 'baharu': {
         if (!t.pilihan) return simpanSesi(t, f);
-        const j = new FormData(f).get('juru');
+        const [j, j2] = new FormData(f).getAll('juru');
+        if (A.dua(t)) {
+          if (!j2) return ralat(f, 'Pilih dua jurugambar dahulu.', $('input:enabled:not(:checked)', f));
+          return jalankan(t, f, 'urusan_sahkan', { p_id: t.id, p_jurugambar: j, p_kedua: j2 }, k => k.status === 'tunggu_deposit' && k.jurugambar === j && k.jurugambar2 === j2, k => `tarikh ditahan sampai ${A.saat(k.tahan_hingga)}. Sekarang beritahu pelanggan`);
+        }
         return j ? jalankan(t, f, 'urusan_sahkan', { p_id: t.id, p_jurugambar: j }, k => k.status === 'tunggu_deposit' && k.jurugambar === j, k => `tarikh ditahan sampai ${A.saat(k.tahan_hingga)}. Sekarang beritahu pelanggan`) : ralat(f, 'Pilih jurugambar dahulu.', $('input:enabled', f));
       }
       case 'tunggu_deposit': return rekodBayaran(t, f, 'deposit');
@@ -504,7 +512,13 @@
     if (e.target.name === 'terima') e.target.dataset.disentuh = '';
     if (e.target.id === 'cari') { S.cari = e.target.value; return lukisSenarai(); }
     if (e.target.closest('#panel')) S.kotor = true;
-    if (e.target.name === 'juru' && e.target.form?.id === 'borang') kemasMesej(cari(S.buka));
+    if (e.target.name === 'juru' && e.target.form?.id === 'borang') {
+      const f = e.target.form, lebih = e.target.type === 'checkbox' && new FormData(f).getAll('juru').length > 2;
+      const t = cari(S.buka), wajib = !!t && A.dua(t) && !t.boleh_ganti && t.minta_jurugambar === e.target.value && !e.target.checked;
+      if (wajib) { e.target.checked = true; ralat(f, `Pelanggan mahu ${A.juru(e.target.value)} sebagai salah seorang jurugambar.`, e.target); }
+      if (lebih) { e.target.checked = false; ralat(f, 'Dua orang sahaja. Buang satu pilihan dahulu.', e.target); }
+      kemasMesej(cari(S.buka));
+    }
     if (e.target.closest('#borang-tukar')) semakLapang();
   });
   document.addEventListener('keydown', e => {

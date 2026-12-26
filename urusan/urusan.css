@@ -31,34 +31,40 @@ p { text-wrap: pretty; }
 .ic .d, symbol .d { fill: var(--titik, #e2560b); stroke: none; }
 [hidden] { display: none !important; }
 
-/* Butang: kekunci kamera dengan bukaan kanta kecil. Bila tetikus masuk, warna merebak dari titik masuk itu
-   (--ox, --oy daripada ui.js) dan bukaan berputar; bila ditekan, kekunci turun. */
-.btn { --isi: #171b21; --atas: #fff; --bawah: #a8430c; position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 56px; padding: 8px 10px 8px 21px; white-space: nowrap; border: 0; border-radius: 12px; background: linear-gradient(rgb(255 176 120 / .75), rgb(255 122 46 / 0) 46%, rgb(214 84 10 / .4)), #ff7a2e url(../img/kulit.webp) 0 0 / 120px; background-blend-mode: normal, soft-light; color: #1a0f06; font-weight: 680; font-size: 17px; line-height: 1.2; text-decoration: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), 0 4px 0 var(--bawah), 0 5px 0 rgb(10 14 20 / .35), 0 16px 22px -8px rgb(10 14 20 / .55); transition: transform .3s var(--ease-out), box-shadow .3s var(--ease-out), color .3s; --titik: currentColor; }
-.btn::before { content: ""; position: absolute; inset: -1px; z-index: -1; background: var(--isi); clip-path: circle(0 at var(--ox, 88%) var(--oy, 50%)); transition: clip-path .65s cubic-bezier(.45, .05, .2, 1); }
-.btn::after { content: ""; flex: none; width: 32px; height: 32px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cmask id='m'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23fff'/%3E%3Cpath d='M22.2 16.0L14.3 29.7M19.1 21.4L3.3 21.4M12.9 21.4L5.0 7.7M9.8 16.0L17.7 2.3M12.9 10.6L28.7 10.6M19.1 10.6L27.0 24.3' stroke='%23000' stroke-width='1.500'/%3E%3Cpolygon points='22.2,16.0 19.1,21.4 12.9,21.4 9.8,16.0 12.9,10.6 19.1,10.6'/%3E%3C/mask%3E%3Ccircle cx='16' cy='16' r='16' mask='url(%23m)'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cmask id='m'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23fff'/%3E%3Cpath d='M22.2 16.0L14.3 29.7M19.1 21.4L3.3 21.4M12.9 21.4L5.0 7.7M9.8 16.0L17.7 2.3M12.9 10.6L28.7 10.6M19.1 10.6L27.0 24.3' stroke='%23000' stroke-width='1.500'/%3E%3Cpolygon points='22.2,16.0 19.1,21.4 12.9,21.4 9.8,16.0 12.9,10.6 19.1,10.6'/%3E%3C/mask%3E%3Ccircle cx='16' cy='16' r='16' mask='url(%23m)'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .7s var(--ease-out); }
-.btn .ic { transition: transform .5s var(--ease-out); }
-.btn:active { transform: translateY(3px); box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 0 0 var(--bawah), 0 3px 6px -3px rgb(10 14 20 / .6); transition-duration: .1s; }
-.btn--sm { min-height: 46px; padding-left: 18px; gap: 11px; font-size: 15px; }
-.btn--sm::after { width: 26px; height: 26px; }
-.btn--garis { --isi: var(--garis-isi, var(--tinta)); --atas: var(--garis-atas, #fff); min-height: 48px; padding: 8px 17px; border-radius: 8px; background: none; color: inherit; font-weight: 500; font-size: 16px; box-shadow: inset 0 0 0 1.5px currentColor; }
-.btn--garis::after { display: none; }
-.btn--garis:active { transform: translateY(1px); box-shadow: inset 0 0 0 1.5px currentColor; }
-.icon-btn { position: relative; isolation: isolate; overflow: hidden; display: grid; place-items: center; width: 52px; height: 52px; border: 0; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fff, #dfe4e8 70%, #bcc4cb); color: var(--tinta); box-shadow: inset 0 1px 0 #fff, 0 3px 0 #8b959e, 0 10px 14px -6px rgb(10 14 20 / .5); transition: transform .3s var(--ease-out), box-shadow .3s; }
-.icon-btn::before { content: ""; position: absolute; inset: -1px; z-index: -1; background: var(--skala); clip-path: circle(0 at var(--ox, 50%) var(--oy, 50%)); transition: clip-path .5s cubic-bezier(.45, .05, .2, 1); }
-.icon-btn .ic { transition: transform .4s var(--ease-out); }
-.icon-btn:active { transform: translateY(3px); box-shadow: inset 0 1px 0 #fff, 0 0 0 #8b959e; transition-duration: .1s; }
-.btn:focus-visible { color: var(--atas); } .btn:focus-visible::before, .icon-btn:focus-visible::before { clip-path: circle(150% at var(--ox, 88%) var(--oy, 50%)); }
+/* Butang. Satu peraturan di seluruh laman: oren = tindakan utama, kertas (atau kaca gelap di atas latar gelap) = tindakan kedua, gelap dan masuk ke dalam = pilihan yang dipilih.
+   Permukaan sedikit cembung seperti kaca lensa: terang di atas, gelap di bawah. Bila tetikus datang, empat siku fokus kamera mengunci pada butang
+   dan cahaya mengikut tetikus (--ox, --oy daripada ui.js). Bila ditekan, butang masuk ke dalam. */
+.btn, .icon-btn { --siku: var(--tinta); --siku-i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' fill='none' stroke='%2315211d' stroke-width='2'%3E%3Cpath d='M1 13V1h12M27 1h12v12M39 27v12H27M13 39H1V27'/%3E%3C/svg%3E"); --lengkok-i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='62' height='62' fill='none' stroke='%2315211d' stroke-width='2'%3E%3Ccircle cx='31' cy='31' r='30' stroke-dasharray='23.56 23.56' stroke-dashoffset='-11.78'/%3E%3C/svg%3E"); --kulit: linear-gradient(#fff, #eceee8) #f5f6f3; --tepi: rgb(21 33 29 / .34); --kilau: rgb(255 255 255 / .95); --titik: currentColor; position: relative; isolation: isolate; border: 0; transition: box-shadow .35s var(--ease-out), filter .35s, transform .25s var(--ease-out), background-color .3s; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; padding: 8px 26px; white-space: nowrap; border-radius: 10px; color: #1a0f06; font-weight: 650; font-size: 17px; line-height: 1.2; text-decoration: none;
+  background: linear-gradient(#ff9c62, #ff7f36 48%, #f56d20) #ff7f36; box-shadow: inset 0 1px 0 rgb(255 255 255 / .55), inset 0 -2px 3px -1px rgb(130 42 0 / .34), 0 0 0 1px rgb(158 58 6 / .62), 0 2px 3px rgb(10 14 20 / .28), 0 10px 18px -8px rgb(176 66 10 / .7); }
+.btn--sm { min-height: 46px; padding-inline: 20px; font-size: 15px; }
+.btn--garis { min-height: 48px; padding: 8px 20px; color: inherit; font-weight: 580; font-size: 16px; }
+.btn--garis, .icon-btn { background: var(--kulit); box-shadow: inset 0 1px 0 var(--kilau), 0 0 0 1px var(--tepi), 0 2px 3px rgb(10 14 20 / .16), 0 9px 16px -9px rgb(10 14 20 / .5); }
+.icon-btn { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; color: var(--tinta); }
+/* Cahaya di permukaan. */
+.btn::before, .icon-btn::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(96px circle at var(--ox, 50%) var(--oy, 0%), rgb(255 255 255 / .62), transparent 72%); opacity: 0; transition: opacity .4s; pointer-events: none; }
+.btn--garis::before, .icon-btn::before { background: radial-gradient(110px circle at var(--ox, 50%) var(--oy, 0%), var(--cahaya, rgb(255 154 92 / .42)), transparent 74%); }
+/* Siku fokus; pada butang bulat, empat lengkok. Dilukis sebagai border-image di luar kotak, jadi ia tidak menambah saiz atau tatalan. */
+.btn::after, .icon-btn::after { content: ""; position: absolute; inset: 0; border: 0 solid transparent; opacity: 0; pointer-events: none; transition: opacity .22s, border-image-outset .5s var(--ease-out); }
+.btn::after { border-image: var(--siku-i) 14 / 14px / 15px stretch; } .icon-btn::after { border-image: var(--lengkok-i) 31 / 50% / 15px stretch; }
+.btn .ic, .icon-btn .ic { transition: transform .4s var(--ease-out); }
+.btn:active, .icon-btn:active { transform: translateY(1px) scale(.985); transition-duration: .08s; }
+.btn:active { box-shadow: inset 0 3px 7px rgb(110 34 0 / .55), 0 0 0 1px rgb(158 58 6 / .7), 0 1px 1px rgb(10 14 20 / .2); }
+.btn--garis:active, .icon-btn:active { box-shadow: inset 0 3px 7px rgb(10 14 20 / .32), 0 0 0 1px var(--tepi); }
+.btn:active::after, .icon-btn:active::after { opacity: 1; border-image-outset: 4px; transition-duration: .08s; }
+.btn:disabled, .btn[aria-disabled="true"] { filter: saturate(.55); } .btn:disabled::after { display: none; }
+.icon-btn[aria-disabled="true"] { opacity: .45; cursor: default; pointer-events: none; }
 @media (hover: hover) and (pointer: fine) {
-  .btn:hover { color: var(--atas); }
-  .btn:hover:not(:active) { transform: translateY(-3px); box-shadow: inset 0 1px 0 rgb(255 255 255 / .4), 0 6px 0 var(--bawah), 0 20px 24px -8px rgb(10 14 20 / .5); }
-  .btn--garis:hover:not(:active) { transform: none; box-shadow: inset 0 0 0 1.5px var(--isi); }
-  .btn:hover::before { clip-path: circle(150% at var(--ox, 88%) var(--oy, 50%)); }
-  .btn:hover::after { transform: rotate(180deg) scale(1.1); }
-  .btn:hover .ic { transform: rotate(-12deg) scale(1.14); }
-  .icon-btn:hover:not(:active) { transform: translateY(-3px); box-shadow: inset 0 1px 0 rgb(255 255 255 / .6), 0 6px 0 #a8430c, 0 18px 20px -8px rgb(10 14 20 / .5); }
-  .icon-btn:hover::before { clip-path: circle(150% at var(--ox, 50%) var(--oy, 50%)); }
-  .icon-btn:hover .ic { transform: scale(1.18); }
+  .btn:hover:not(:disabled)::before, .icon-btn:hover::before { opacity: 1; }
+  .btn:hover:not(:active)::after, .icon-btn:hover:not(:active)::after { opacity: 1; border-image-outset: 6px; }
+  .btn:hover:not(:active, :disabled) { box-shadow: inset 0 1px 0 rgb(255 255 255 / .7), inset 0 -2px 3px -1px rgb(130 42 0 / .3), 0 0 0 1px rgb(158 58 6 / .7), 0 3px 5px rgb(10 14 20 / .3), 0 16px 24px -9px rgb(176 66 10 / .82); }
+  .btn--garis:hover:not(:active, :disabled), .icon-btn:hover:not(:active) { box-shadow: inset 0 1px 0 var(--kilau), 0 0 0 1px color-mix(in srgb, var(--siku) 62%, transparent), 0 3px 5px rgb(10 14 20 / .2), 0 15px 22px -10px rgb(10 14 20 / .6); }
+  .btn:hover .ic { transform: rotate(-10deg) scale(1.12); } .icon-btn:hover .ic { transform: scale(1.18); }
 }
+@media (prefers-reduced-motion: reduce) { .btn::after, .icon-btn::after { border-image-outset: 6px; transition: opacity .2s; } .btn:active, .icon-btn:active { transform: none; } }
+/* Di atas latar gelap: siku terang, dan butang kedua menjadi kaca gelap. */
+:is(.atas, .slaid--utama) :is(.btn, .icon-btn) { --siku: #ffd3ae; --siku-i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' fill='none' stroke='%23ffd3ae' stroke-width='2'%3E%3Cpath d='M1 13V1h12M27 1h12v12M39 27v12H27M13 39H1V27'/%3E%3C/svg%3E"); --lengkok-i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='62' height='62' fill='none' stroke='%23ffd3ae' stroke-width='2'%3E%3Ccircle cx='31' cy='31' r='30' stroke-dasharray='23.56 23.56' stroke-dashoffset='-11.78'/%3E%3C/svg%3E"); }
+:is(.atas, .slaid--utama) .btn--garis { --kulit: linear-gradient(rgb(255 255 255 / .23), rgb(255 255 255 / .09)); --tepi: rgb(255 255 255 / .44); --kilau: rgb(255 255 255 / .4); --cahaya: rgb(255 214 176 / .4); }
 
 body { font-size: 16px; line-height: 1.5; color: var(--tulis); overflow-x: clip; }
 :focus-visible { outline-color: var(--fokus); }
@@ -105,7 +111,7 @@ main:focus-visible, h4:focus-visible, #status:focus-visible { outline: none; }
 .medan-dua { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .rm { position: relative; } .rm i { position: absolute; left: 12px; top: 13px; font-style: normal; line-height: 22px; } .medan .rm input { padding-left: 44px; }
 .ralat { color: var(--lewat); font-weight: 600; font-size: 15px; } .ralat:not(:empty) { margin: 10px 0 0; }
-.deret { display: flex; flex-wrap: wrap; gap: 16px 10px; margin-top: 16px; } .btn--tolak { color: var(--lewat); --isi: var(--lewat); } .btn--merah { --bawah: #5f130c; background: #a1251b; color: #fff; }
+.deret { display: flex; flex-wrap: wrap; gap: 16px 10px; margin-top: 16px; } .btn--tolak { color: var(--lewat); --siku: var(--lewat); } .btn--merah { background: linear-gradient(#bb3a2f, #a1251b 50%, #8f1e15) #a1251b; color: #fff; --siku: #a1251b; } .btn--merah::before { background: radial-gradient(96px circle at var(--ox, 50%) var(--oy, 0%), rgb(255 255 255 / .1), transparent 72%); } /* cahaya lemah: teks putih kekal melebihi 4.5:1 */
 .butir > div { display: grid; grid-template-columns: 24px 88px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--garis-h); font-size: 15px; } .butir > div:first-child { border-top: 0; padding-top: 0; }
 .butir .ic { width: 22px; height: 22px; } .butir dt { color: var(--lembut); } .butir dd { font-weight: 550; overflow-wrap: anywhere; }
 .wang dl { display: grid; grid-template-columns: 3fr 7fr; gap: 14px; margin: 9px 0 10px; font-size: 14.5px; } .wang dt { white-space: nowrap; } .wang dd { font-weight: 650; font-size: 16px; white-space: nowrap; } .wang .sudah dd { color: var(--baik); } .wang p { font-size: 15px; }
@@ -207,7 +213,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
 
 .pintu { display: grid; gap: 18px; width: min(420px, 100%); margin: clamp(24px, 9vh, 96px) auto 40px; padding: 28px 24px 26px; border-radius: 10px; background: #fdfdfb url(../img/kertas.webp) 0 0 / 300px; background-blend-mode: soft-light; box-shadow: 0 0 0 1px rgb(21 33 29 / .1), 0 24px 40px -26px rgb(21 33 29 / .5); }
 .pintu h1 { font-size: 28px; line-height: 1.15; letter-spacing: -.02em; } .pintu > p { color: var(--lembut); } .pintu > .ralat { color: var(--lewat); } .pintu > .ralat:empty { display: none; } .pintu > .ralat:not(:empty) { margin: 0; }
-.pintu .btn { width: 100%; justify-content: space-between; margin-top: 4px; } .pintu .medan { font-size: 15px; }
+.pintu .btn { width: 100%; margin-top: 4px; } .pintu .medan { font-size: 15px; }
 .rahsia { position: relative; } .rahsia input { padding-right: 92px; } .rahsia button { position: absolute; right: 4px; bottom: 2px; min-height: 44px; padding: 0 12px; border: 0; background: none; font-size: 14.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 body.masuk #utama { padding: 0 16px; }
 
