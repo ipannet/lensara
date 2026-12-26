@@ -4,7 +4,7 @@
 (() => {
   const K = window.LENSARA, root = document.documentElement;
   const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
-  const sect = $('[data-cerita]'), lekat = $('[data-lekat-cerita]'), bingkai = $('[data-kisah-bingkai]'), nav = $('[data-kisah-nav]'), jalur = $('[data-kisah-jalur]'), teks = $('[data-kisah-teks]'), tajuk = $('[data-kisah-tajuk]'), lampu = $('[data-lampu]');
+  const sect = $('[data-cerita]'), lekat = $('[data-lekat-cerita]'), bingkai = $('[data-kisah-bingkai]'), nav = $('[data-kisah-nav]'), jalur = $('[data-kisah-jalur]'), tajuk = $('[data-kisah-tajuk]'), lampu = $('[data-lampu]');
   const khabar = $('[data-khabar-cerita]', sect), dinding = $('[data-kisah-dinding]');
   const C = K.kisah, N = C.length, mod = (n, m) => ((n % m) + m) % m, had = (n, a, b) => Math.min(b, Math.max(a, n));
   const gerak = () => root.classList.contains('motion'), tidur = ms => new Promise(r => setTimeout(r, ms));
@@ -18,13 +18,9 @@
   dinding.innerHTML = C.map(c => `<i data-type="${c.type}"></i>`).join('');
   /* Lakaran yang sama dengan kepala bingkai dalam "Awak nak shoot apa?". */
   tajuk.innerHTML = C.map(c => `<div class="kisah__nama"><h3>${c.tajuk}</h3>${$(`[data-foto="${c.type}"] figcaption svg`)?.outerHTML || ''}</div>`).join('');
-  teks.innerHTML = C.map(c => {
-    const s = K.sessions.find(x => x.id === c.sesi), oleh = K.team.find(x => x.id === c.oleh);
-    return `<div class="kisah__satu"><h4>Nak shoot macam ini?</h4><dl><div><dt>Harga</dt><dd>RM ${s.price.toLocaleString('en-MY')}</dd></div><div><dt>Tempoh</dt><dd>${s.hours}</dd></div><div><dt>Jurugambar</dt><dd>${oleh.name}</dd></div></dl><button class="btn" type="button" data-book-session="${s.id}">Tempah ${s.name.charAt(0).toLowerCase() + s.name.slice(1)}</button></div>`;
-  }).join('');
   const cilik = matchMedia('(max-width: 900px)').matches ? 440 : 250; /* tinggi gambar kecil: hampir segi empat sama pada telefon */
   jalur.innerHTML = C.map(c => `<div class="kisah__baris" data-n="${c.babak.length}">${c.babak.map((b, j) => `<button type="button" data-babak="${j}" aria-pressed="false" aria-label="Gambar ${j + 1} daripada ${c.babak.length}">${b.foto.map(f => `<img src="${url({ ...f, y: f.m || f.y }, b.foto.length > 1 ? 260 : 520, cilik, 66)}" width="${b.foto.length > 1 ? 260 : 520}" height="${cilik}" loading="lazy" alt="">`).join('')}</button>`).join('')}</div>`).join('');
-  const satu = $$('.kisah__satu', teks), nama = $$('.kisah__nama', tajuk), baris = $$('.kisah__baris', jalur), cat = $$('i', dinding);
+  const nama = $$('.kisah__nama', tajuk), baris = $$('.kisah__baris', jalur), cat = $$('i', dinding);
 
   /* ---------- Pemutar filem: jalur filem bergerak satu bingkai, nombor baharu masuk bersamanya ---------- */
   const putar = (el, n, jumlah, arah) => {
@@ -89,11 +85,11 @@
 
   const ke = (a, b, arah = 1) => {
     a = mod(a, N); if (a === i && b === j) return;
-    const awal = i < 0, tukar = a !== i, f = document.activeElement, fokus = tukar && !awal && (baris[i].contains(f) ? baris : satu[i].contains(f) ? satu : null); i = a; j = b; pinta++;
+    const awal = i < 0, tukar = a !== i, f = document.activeElement, fokus = tukar && !awal && (baris[i].contains(f) ? baris : null); i = a; j = b; pinta++;
     const c = C[i], B = c.babak[j];
     if (tukar) {
       K.press(nav, $(`[data-shoot="${i}"]`, nav));
-      [satu, baris, nama].forEach(s => s.forEach((x, k) => { x.classList.toggle('is-kini', k === i); x.inert = k !== i; }));
+      [baris, nama].forEach(s => s.forEach((x, k) => { x.classList.toggle('is-kini', k === i); x.inert = k !== i; }));
       cat.forEach((x, k) => x.classList.toggle('is-kini', k === i));
     }
     $$('button', baris[i]).forEach((x, k) => x.setAttribute('aria-pressed', String(k === j)));

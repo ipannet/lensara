@@ -51,12 +51,14 @@
   header.addEventListener('focusout', e => { if (e.relatedTarget && !header.contains(e.relatedTarget)) closeMenu(); });
   document.addEventListener('click', e => { if (!header.contains(e.target)) closeMenu(); });
 
+  header.classList.toggle('is-hero', scrollY < innerHeight * .8); /* the hero has its own booking button */
   let lastY = scrollY, tall = 1;
   const mark = $('.skala i', header);
   /* Measured when the page changes size, not on every scroll: asking for the height makes the browser lay out the whole page. */
   new ResizeObserver(() => { tall = Math.max(1, root.scrollHeight - innerHeight); }).observe(document.body);
   addEventListener('scroll', () => {
     const y = scrollY;
+    header.classList.toggle('is-hero', y < innerHeight * .8);
     mark.style.transform = `translate3d(${(Math.min(1, y / tall) * 100).toFixed(2)}%, 0, 0)`;
     if (Math.abs(y - lastY) < 6) return;
     header.classList.toggle('is-hidden', y > lastY && y > 160 && !menu.classList.contains('is-open'));
@@ -269,13 +271,6 @@
   filters.addEventListener('reset', () => setTimeout(() => { render(true); $('[data-type-chips]').scrollLeft = 0; $('input[name="type"]', filters).focus({ preventScroll: true }); }));
   $('[data-reset]').addEventListener('click', () => filters.reset());
 
-  $$('[data-show]').forEach(b => b.addEventListener('click', () => {
-    $('#f-kawasan').value = $('#f-bajet').value = '';
-    $(`input[name="type"][value="${b.dataset.show}"]`, filters).checked = true;
-    render(true);
-    jump($('#sesi'));
-  }));
-
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && menu.classList.contains('is-open')) { closeMenu(); menuBtn.focus(); }
   });
@@ -458,7 +453,7 @@
       ? ['gambar', 'video'].map(m => Object.entries(K.plans).map(([id, p]) => kad(`p:${id}:${m}`, p.name, m === 'video' ? 'Gambar dan video' : 'Gambar', rm(p[m]))).join('')).join('')
       : K.sessions.filter(s => s.type === el.btype.value).map(s => kad('s:' + s.id, s.name, s.hours, rm(s.price))).join('') + kad('', 'Belum pasti', 'Kami bantu awak pilih');
     tiket.classList.toggle('borang__kad--pakej', daftar === 'pakej');
-    suisDaftar.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.daftar === daftar)));
+    suisDaftar.forEach(b => { b.hidden = b.dataset.daftar === daftar; }); /* only the way to the other list is shown */
     const pilih = $$('input', tiket).find(x => x.value === (keep || '')) || (daftar === 'sesi' && $$('input', tiket).pop());
     if (pilih) pilih.checked = true;
     if ($('#e-choice').textContent) check('choice');
@@ -469,7 +464,7 @@
     const keep = el.loc.value;
     const list = s ? s.places : K.places;
     el.loc.innerHTML = '<option value="">Pilih kawasan</option>' + list.map(p => `<option>${p}</option>`).join('');
-    el.loc.value = list.includes(keep) ? keep : '';
+    el.loc.value = list.includes(keep) ? keep : list.length === 1 ? list[0] : ''; /* nothing to ask when there is one answer */
   }
   /* New shoot type: the shutter closes over the old photo and opens on the new one. */
   const slipImg = $('[data-slip-img]'), slipBox = slipImg.parentElement, blades = $('[data-iris]', slipBox), setIris = K.iris(blades);
@@ -517,6 +512,7 @@
       d.textContent = out[k] || (k === 'price' ? 'Ikut sesi yang dipilih' : 'Belum diisi');
       d.classList.toggle('is-kosong', !out[k]);
     }
+    $('[data-ringkas]', form).textContent = [out.item === 'Belum pasti' ? `${out.type}, sesi belum pasti` : out.item, out.date, out.loc, out.price].filter(Boolean).join('. ') + '.';
     showSlip(pic(s ? s.img : K.types[type].img, 720, 480));
   }
 
@@ -524,7 +520,7 @@
   const nilai = n => (n === 'setuju' ? (el.setuju.checked ? 'ya' : '') : el[n].value);
   const tempat = n => (n === 'time' ? $('[data-waktu]', form) : n === 'choice' ? tiket : el[n]);
   const rules = {
-    choice: () => daftar === 'pakej' && !$('input:checked', tiket) ? 'Pilih satu pakej. Kalau belum pasti, tekan Sesi, kemudian Belum pasti.' : '',
+    choice: () => daftar === 'pakej' && !$('input:checked', tiket) ? 'Pilih satu pakej, atau tekan Kembali ke sesi biasa.' : '',
     loc: v => v ? '' : 'Pilih kawasan shoot.',
     date: v => !v ? 'Pilih tarikh shoot.' : v < el.date.min ? `Kami perlukan sekurang-kurangnya ${K.slot.NOTIS} hari untuk menyemak dan membalas. Pilih tarikh yang lebih lewat.` : kal.hujung() > el.date.max ? 'Tarikh ini terlalu jauh. Kami buka jadual setahun ke depan.' : kal.sah() ? '' : 'Tarikh ini penuh. Pilih tarikh lain.',
     time: v => v || !el.date.value ? '' : 'Pilih masa mula.',
@@ -609,6 +605,7 @@
     if (b.dataset.daftar === daftar) return;
     daftar = b.dataset.daftar;
     fillItems('');
+    $('input', tiket).focus({ preventScroll: true }); /* the pressed link has gone */
     kal.semula();
     unDone();
     fillSlip();
@@ -647,14 +644,14 @@
   /* The server found something this page let through. */
   const SALAH = { nama_salah: 'name', telefon_salah: 'tel', emel_salah: 'emel', kawasan_salah: 'loc', tarikh_salah: 'date', masa_salah: 'time', setuju_perlu: 'setuju' };
   const SEBAB = {
-    saringan: ['Semakan keselamatan belum lulus.', 'Tekan Hantar permintaan sekali lagi. Kalau masih gagal, matikan penyekat iklan untuk laman ini. Maklumat awak masih ada di sini.'],
-    cuba_lagi: ['Sistem kami sedang bermasalah.', 'Maklumat awak masih ada di sini. Tunggu sebentar, kemudian tekan Hantar permintaan sekali lagi. Ia tidak akan menjadi dua tempahan.'],
+    saringan: ['Semakan keselamatan belum lulus.', 'Tekan Hantar tempahan sekali lagi. Kalau masih gagal, matikan penyekat iklan untuk laman ini. Maklumat awak masih ada di sini.'],
+    cuba_lagi: ['Sistem kami sedang bermasalah.', 'Maklumat awak masih ada di sini. Tunggu sebentar, kemudian tekan Hantar tempahan sekali lagi. Ia tidak akan menjadi dua tempahan.'],
     lain: ['Permintaan belum dapat diterima.', 'Semak semula pilihan sesi, jurugambar dan nota, kemudian hantar sekali lagi.']
   };
   const cubaan = !K.gudang.contoh && K.sambungan.cubaan, notaMod = $('[data-nota-mod]', form), contoh = $('[data-isi-contoh]', form);
   if (cubaan) {
-    notaMod.textContent = 'Laman percubaan: cubalah menempah seperti biasa. Tiada shoot, bayaran atau panggilan sebenar.';
-    $('p', contoh).textContent = `Tak perlu beri maklumat sebenar. Data cubaan dipadam selepas ${K.sambungan.simpan} hari.`;
+    notaMod.textContent = 'Ini percubaan. Tiada shoot atau bayaran sebenar.';
+    $('p', contoh).textContent = `Tak perlu maklumat sebenar. Semuanya dipadam selepas ${K.sambungan.simpan} hari.`;
     contoh.hidden = false;
     $('button', contoh).addEventListener('click', () => {
       el.name.value = 'Pelawat Contoh';
@@ -726,17 +723,22 @@
       tunjuk(...(SEBAB[ralat.kod] || (ralat.kod === 'belum_sedia' ? SEBAB.cuba_lagi : SEBAB.lain)), false);
     } else if (ralat) {
       const p = document.createElement('p'), w = lewatWhatsApp();
-      p.append('Semua yang awak isi masih ada di sini. Semak talian internet, kemudian tekan Hantar permintaan sekali lagi. Ia tidak akan menjadi dua tempahan.', w && document.createElement('br'), w);
+      p.append('Semua yang awak isi masih ada di sini. Semak talian internet, kemudian tekan Hantar tempahan sekali lagi. Ia tidak akan menjadi dua tempahan.', w && document.createElement('br'), w);
       tunjuk('Kami belum pasti permintaan ini sampai.', p, false);
     } else if (K.gudang.contoh) {
       tunjuk('Borang lengkap, tetapi belum dihantar.', 'Ini laman contoh, jadi maklumat awak tidak disimpan di mana-mana. Pada laman sebenar, awak akan dapat nombor rujukan dan pautan untuk menyemak status di sini.', true);
     } else {
-      const p = document.createElement('p'), alamat = hasil.pautan && new URL(hasil.pautan, location.href);
-      p.append(cubaan ? `Ia sudah masuk ke sistem kami, sama seperti tempahan sebenar. Tiada siapa akan menghubungi awak, dan data ini dipadam selepas ${K.sambungan.simpan} hari. Terima kasih kerana mencuba.` : 'Tarikh belum dikunci. Kami balas dalam satu hari bekerja.');
-      const surat = hasil.emel === 'dihantar' ? ` Nombor ini dan pautan status sudah dihantar ke ${el.emel.value.trim()}. Kalau tiada dalam peti masuk, semak folder spam.` : `${hasil.emel === 'sudah' ? ' E-mel untuk tempahan ini sudah diminta sebelum ini. Simpan juga nombor tempahan ini.' : hasil.emel ? ' Kami tidak pasti e-mel itu sampai, jadi simpan nombor tempahan ini.' : ' Simpan nombor tempahan ini.'} Dengan nombor ini dan nombor telefon awak, status boleh dibuka di "Semak tempahan".`;
-      p.append(surat);
-      if (alamat && /^https?:$/.test(alamat.protocol) && alamat.origin === location.origin) p.append(' Di halaman status, awak boleh melihat bila tarikh disahkan, deposit dan gambar.', document.createElement('br'), Object.assign(document.createElement('a'), { className: 'btn btn--garis', href: alamat.href, textContent: 'Semak status permintaan' }));
-      tunjuk([`Permintaan${cubaan ? ' cubaan' : ''} diterima. Nombor tempahan awak `, Object.assign(document.createElement('span'), { className: 'nombor', textContent: hasil.rujukan + '.' })], p, true);
+      /* What the customer must keep (the number), then what happens next, in order. */
+      const isiSiap = document.createElement('div'), alamat = hasil.pautan && new URL(hasil.pautan, location.href);
+      const buat = (tag, teks, kelas = '') => Object.assign(document.createElement(tag), { textContent: teks, className: kelas });
+      const surat = hasil.emel === 'dihantar' ? `Nombor ini dan pautan status sudah dihantar ke ${el.emel.value.trim()}. Kalau tiada dalam peti masuk, semak folder spam.`
+        : `${hasil.emel === 'sudah' ? 'E-mel untuk tempahan ini sudah diminta sebelum ini. ' : hasil.emel ? 'Kami tidak pasti e-mel itu sampai. ' : ''}Simpan nombor ini. Cara paling mudah: ambil tangkapan skrin.`;
+      const susun = document.createElement('ol');
+      susun.append(...['Kami semak tarikh dan balas dalam satu hari bekerja.', 'Awak bayar deposit 30%. Barulah tarikh dikunci.', 'Kami datang pada hari shoot. Gambar siap dalam 14 hari.'].map(x => buat('li', x)));
+      isiSiap.append(buat('p', 'Nombor tempahan awak'), buat('span', hasil.rujukan, 'nombor'), buat('p', surat), buat('p', cubaan ? 'Dalam tempahan sebenar, ini yang berlaku seterusnya:' : 'Selepas ini:', 'siap__t'), susun);
+      if (cubaan) isiSiap.append(buat('p', `Ini percubaan, jadi tiada siapa akan menghubungi awak. Data dipadam selepas ${K.sambungan.simpan} hari.`));
+      if (alamat && /^https?:$/.test(alamat.protocol) && alamat.origin === location.origin) isiSiap.append(Object.assign(buat('a', 'Semak status tempahan', 'btn'), { href: alamat.href }));
+      tunjuk('Siap! Tempahan awak sudah diterima.', isiSiap, true);
       /* Stored: the next person at this screen starts without this one's name, note or consent. The receipt keeps showing what was sent. */
       for (const n of ['name', 'tel', 'emel', 'msg', 'sumber']) el[n].value = '';
       el.setuju.checked = el.promosi.checked = false;
@@ -749,7 +751,7 @@
     if (sibuk) { jump($('#tempah')); return; } /* a request is on its way: leave it as it was sent */
     if (type) $(`input[name="btype"][value="${type}"]`, form).checked = true;
     fillItems(item !== undefined ? item : el.choice.value);
-    if (who) el.who.value = who;
+    if (who) { el.who.value = who; $('[data-lagi-siapa]', form).open = true; }
     kal.semula();
     unDone();
     fillSlip();
