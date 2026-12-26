@@ -5,6 +5,11 @@
 (() => {
   const K = window.LENSARA;
   const LANGKAH = ['Permintaan diterima', 'Jurugambar disahkan', 'Tarikh dikunci', 'Hari shoot', 'Gambar disunting', 'Gambar siap'];
+  /* Dibaca bila satu bingkai ditekan. */
+  const HURAIAN = ['Borang awak sudah sampai. Kami semak jadual jurugambar untuk tarikh itu.', 'Kami pastikan jurugambar boleh hadir, kemudian tahan tarikh itu untuk awak sementara menunggu deposit.', 'Selepas deposit diterima, tarikh itu tidak lagi diberi kepada orang lain.',
+    'Jurugambar datang pada tarikh dan masa ini. Kalau ada baki, ia dibayar pada hari yang sama.', 'Kami pilih dan sunting gambar awak satu demi satu.', 'Pautan untuk membuka dan memuat turun gambar keluar di halaman ini.'];
+  /* Masa yang tinggal, dibundarkan ke bawah supaya tidak menjanjikan lebih. */
+  K.tinggal = (hingga, kini) => { const m = Math.floor((Date.parse(hingga) - kini) / 6e4), h = Math.floor(m / 1440), j = Math.floor(m / 60) % 24; return !(m >= 0) ? '' : m < 1 ? 'Tinggal kurang seminit' : m < 60 ? `Tinggal ${m} minit` : `Tinggal ${[h && `${h} hari`, j && `${j} jam`].filter(Boolean).join(' ')}`; };
   const SUDAH = { baharu: 1, tunggu_deposit: 2, dikunci: 3, sudah_shoot: 4, menyunting: 4, gambar_dihantar: 6, selesai: 6, batal: 0 };
 
   K.ayatStatus = (s, { kini, cubaan = false, setakat = '' }) => {
@@ -54,7 +59,7 @@
     const batal = !(s.status in SUDAH) || s.status === 'batal', sudah = SUDAH[s.status], selepasShoot = !batal && sudah >= 4, p = s.pada || {};
     const terima = [padaHari(s.dicipta), padaHari(p.tunggu_deposit), padaHari(p.dikunci), tarikh(s.tarikh), '', padaHari(p.gambar_dihantar)];
     const jangka = ['', s.status === 'baharu' && mula >= 0 && !s.menunggu_awak ? 'Dalam satu hari bekerja' : '', x.bayar && !setakat ? 'Selepas deposit diterima' : '', tarikh(s.tarikh), '', sudah >= 3 && !(s.status === 'dikunci' && lepas) && A.beza(janji) >= 0 ? `Sebelum ${tarikh(janji)}` : ''];
-    const langkah = batal ? [] : LANGKAH.map((nama, i) => ({ nama, keadaan: i < sudah ? 'sudah' : i === sudah ? 'sekarang' : 'belum', nota: (i < sudah ? terima : jangka)[i] }));
+    const langkah = batal ? [] : LANGKAH.map((nama, i) => ({ nama, huraian: HURAIAN[i], keadaan: i < sudah ? 'sudah' : i === sudah ? 'sekarang' : 'belum', nota: (i < sudah ? terima : jangka)[i] }));
 
     const butir = [['Sesi', s.sesi || `${jenis}, sesi belum dipilih`]];
     if (!batal || s.jurugambar) butir.push(['Jurugambar', s.jurugambar || 'Belum disahkan']);
@@ -73,6 +78,9 @@
       `DTSTART;VALUE=DATE:${padat(s.tarikh)}`, `DTEND;VALUE=DATE:${padat(A.tambah(A.akhir(s), 1))}`, `SUMMARY:${lari(`Shoot Lensara, ${muka.masa}`)}`, `DESCRIPTION:${lari(`${s.rujukan}, bersama ${s.jurugambar}`)}`, 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n') : null;
 
     const lama = setakat ? { tajuk: 'Halaman ini belum dikemas kini', isi: [`Maklumat ini dibaca pada ${setakat}, dan mungkin sudah berubah.`], cap: { teks: 'Belum dikemas kini', nada: 'tutup' }, buat: buat(false, 'Sambung internet dan kemas kini halaman ini dahulu, sebelum membayar atau bertindak.'), bayar: null, tindakan: null } : {};
-    return { bayar: null, tindakan: null, ...x, ...lama, ulang: !!setakat, langkah, butir, muka, kalendar: setakat ? null : kalendar };
+    /* Jalur bermula penuh. Kalau tarikh dipindahkan, tempoh baharu bermula semula tanpa direkod sebagai status, jadi permulaannya dihadkan kepada tiga hari sebelum tamat. */
+    /* Kiraan masa deposit: hanya selagi tahanan itu masih berjalan dan maklumatnya terkini. */
+    const tempoh = x.bayar && !setakat && Date.parse(s.tahan_hingga) > kini() ? { dari: new Date(Math.max(Date.parse(p.tunggu_deposit) || 0, Date.parse(s.tahan_hingga) - 2592e5)).toISOString(), hingga: s.tahan_hingga } : null;
+    return { bayar: null, tindakan: null, ...x, ...lama, ulang: !!setakat, tempoh, langkah, butir, muka, kalendar: setakat ? null : kalendar };
   };
 })();

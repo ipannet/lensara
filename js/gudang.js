@@ -2,7 +2,7 @@
    K.slot   peraturan jadual (dipakai kalendar sekarang, dan perlu sama di pelayan nanti)
    K.gudang tempat data datang dan pergi: pangkalan data kalau K.sambungan.url diisi (sambungan.js), kalau tidak jadual contoh.
      jadual(dari, hingga)  -> Promise { idJurugambar: { 'YYYY-MM-DD': [bahagian yang sudah diambil] } }
-     hantar(permintaan)    -> Promise { rujukan, pautan } (pautan: halaman status pelanggan, kosong selagi halaman itu belum ada),
+     hantar(permintaan)    -> Promise { rujukan, pautan, emel } (pautan: halaman status pelanggan, kosong selagi halaman itu belum ada),
                               atau gagal dengan ralat.kod, cth. 'penuh' bila tarikh baru diambil. Tiada kod: talian terputus */
 (() => {
   const K = window.LENSARA;
@@ -66,11 +66,13 @@
   K.gudang = S.url ? {
     contoh: false,
     jadual: (dari, hingga) => minta('/rest/v1/rpc/jadual', { p_dari: dari, p_hingga: hingga }),
-    async hantar({ saring, ...isi }) {
-      const { rujukan, kod } = await minta('/functions/v1/tempah', { saring, isi });
-      return { rujukan, pautan: kod ? 'status/#' + kod : '' }; /* after the #, so the secret never reaches a server log or another site */
+    async hantar({ saring, emel, ...isi }) {
+      const { rujukan, kod, emel: surat } = await minta('/functions/v1/tempah', { saring, ...(emel && { emel }), isi });
+      return { rujukan, pautan: kod ? 'status/#' + kod : '', ...(surat && { emel: surat }) }; /* after the #, so the secret never reaches a server log or another site */
     },
-    status: kod => minta('/rest/v1/rpc/status_tempahan', { p_kod: kod })
+    status: kod => minta('/rest/v1/rpc/status_tempahan', { p_kod: kod }),
+    /* { kod } atau { sebab: 'tiada' | 'kerap' } */
+    cari: (rujukan, telefon) => minta('/rest/v1/rpc/cari_status', { p_rujukan: rujukan, p_telefon: telefon })
   } : {
     contoh: true, /* true: nothing is sent or stored, and the page says so */
     async jadual(dari, hingga) {

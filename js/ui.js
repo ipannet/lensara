@@ -690,6 +690,7 @@
     time: v => v || !el.date.value ? '' : 'Pilih masa mula.',
     name: v => v.trim() ? '' : 'Isi nama awak.',
     tel: v => !v.trim() ? 'Isi nombor telefon.' : /^(?:\+?60|0)(?:1\d{8,9}|3\d{8}|[4-9]\d{7})$/.test(v.replace(/[\s()-]/g, '')) ? '' : 'Semak nombor ini. Contoh bentuk: 01X-XXX XXXX atau +60 1X-XXX XXXX.',
+    emel: v => !v.trim() || /^[^\s@,<>]+@(?:[a-z0-9-]+\.)+[a-z]{2,24}$/i.test(v.trim()) ? '' : 'Semak e-mel ini. Contoh bentuk: nama@contoh.com.',
     setuju: v => v ? '' : 'Tandakan kotak ini supaya kami boleh membalas awak.'
   };
   const check = name => {
@@ -753,7 +754,7 @@
     return a;
   };
   /* The server found something this page let through. */
-  const SALAH = { nama_salah: 'name', telefon_salah: 'tel', kawasan_salah: 'loc', tarikh_salah: 'date', masa_salah: 'time', setuju_perlu: 'setuju' };
+  const SALAH = { nama_salah: 'name', telefon_salah: 'tel', emel_salah: 'emel', kawasan_salah: 'loc', tarikh_salah: 'date', masa_salah: 'time', setuju_perlu: 'setuju' };
   const SEBAB = {
     saringan: ['Semakan keselamatan belum lulus.', 'Tekan Hantar permintaan sekali lagi. Kalau masih gagal, matikan penyekat iklan untuk laman ini. Maklumat awak masih ada di sini.'],
     cuba_lagi: ['Sistem kami sedang bermasalah.', 'Maklumat awak masih ada di sini. Tunggu sebentar, kemudian tekan Hantar permintaan sekali lagi. Ia tidak akan menjadi dua tempahan.'],
@@ -773,6 +774,8 @@
     });
   } else if (!K.gudang.contoh) notaMod.remove();
   if (K.saringan) form.addEventListener('focusin', () => K.saringan.sedia($('[data-saringan]', form)), { once: true });
+
+  $('[data-emel]', form).hidden = K.gudang.contoh || !K.sambungan.emel;
 
   let sibuk = false;
   /* What was sent is what was on the page when the button was pressed. Only the spam check stays open: it may ask for a tick. */
@@ -812,7 +815,7 @@
     }
     let hasil, ralat;
     try {
-      hasil = await K.masa(K.gudang.hantar({ saring, kunci: kunciUntuk(isi), ...isi }), 20000);
+      hasil = await K.masa(K.gudang.hantar({ saring, emel: el.emel.value.trim(), kunci: kunciUntuk(isi), ...isi }), 20000);
     } catch (x) { ralat = x || {}; }
     if (K.saringan) K.saringan.semula(); /* a token works once */
     if (ralat && ralat.kod === 'kunci_bercanggah') { simpanKunci(ingat.filter(x => x !== pernah(isi))); ralat.kod = 'cuba_lagi'; }
@@ -841,8 +844,10 @@
     } else {
       const p = document.createElement('p'), alamat = hasil.pautan && new URL(hasil.pautan, location.href);
       p.append(cubaan ? `Ia sudah masuk ke sistem kami, sama seperti tempahan sebenar. Tiada siapa akan menghubungi awak, dan data ini dipadam selepas ${K.sambungan.simpan} hari. Terima kasih kerana mencuba.` : 'Tarikh belum dikunci. Kami balas dalam satu hari bekerja.');
-      if (alamat && /^https?:$/.test(alamat.protocol) && alamat.origin === location.origin) p.append(' Buka halaman status di bawah dan simpan pautannya. Di situ awak boleh melihat bila tarikh disahkan, deposit dan gambar.', document.createElement('br'), Object.assign(document.createElement('a'), { className: 'btn btn--garis', href: alamat.href, textContent: 'Semak status permintaan' }));
-      tunjuk(`Permintaan${cubaan ? ' cubaan' : ''} diterima. Nombor rujukan awak ${hasil.rujukan}.`, p, true);
+      const surat = hasil.emel === 'dihantar' ? ` Nombor ini dan pautan status sudah dihantar ke ${el.emel.value.trim()}. Kalau tiada dalam peti masuk, semak folder spam.` : `${hasil.emel === 'sudah' ? ' E-mel untuk tempahan ini sudah diminta sebelum ini. Simpan juga nombor tempahan ini.' : hasil.emel ? ' Kami tidak pasti e-mel itu sampai, jadi simpan nombor tempahan ini.' : ' Simpan nombor tempahan ini.'} Dengan nombor ini dan nombor telefon awak, status boleh dibuka di "Semak tempahan".`;
+      p.append(surat);
+      if (alamat && /^https?:$/.test(alamat.protocol) && alamat.origin === location.origin) p.append(' Di situ awak boleh melihat bila tarikh disahkan, deposit dan gambar.', document.createElement('br'), Object.assign(document.createElement('a'), { className: 'btn btn--garis', href: alamat.href, textContent: 'Semak status permintaan' }));
+      tunjuk(`Permintaan${cubaan ? ' cubaan' : ''} diterima. Nombor tempahan awak ${hasil.rujukan}.`, p, true);
     }
   });
   /* The button is disabled in the HTML so the form can never submit before this handler exists. */
@@ -934,7 +939,7 @@
 
   /* ---------- Menu on a phone: each link says what is behind it, counted from the page itself ---------- */
   const behind = { '#portfolio': `${K.folio.length} gambar`, '#sesi': `dari ${rm(byPrice[0].price)}`, '#cara': `${$$('.langkah li').length} langkah`, '#pakej': `dari ${$('[data-price]').textContent}`, '#soalan': `${$$('.soal details').length} jawapan` };
-  navLinks.forEach((a, i) => { a.style.setProperty('--i', i); a.insertAdjacentHTML('beforeend', ` <small>${behind[a.hash]}</small>`); });
+  navLinks.forEach((a, i) => { a.style.setProperty('--i', i); a.insertAdjacentHTML('beforeend', ` <small>${behind[a.hash] || 'Sudah tempah?'}</small>`); });
 
   /* ---------- Questions: the open card folds up while the next one folds out ---------- */
   const faqs = $$('.soal details'), TURN = { duration: 620, easing: 'cubic-bezier(.77, 0, .175, 1)' };

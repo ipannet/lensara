@@ -375,7 +375,7 @@
   });
 
   /* 8. Plans: film pulled out of the canister. */
-  run(OK + ' and (min-width: 901px)', 'film', () => {
+  run(OK + ' and (min-width: 900.02px)', 'film', () => {
     const undo = [];
     $$('[data-gulung]').forEach(g => {
       const film = $('.filem__jalur', g), tin = $('.gulung__tin', g), shade = $('.gulung__bayang', g), parts = $$('i, span', film), s = { p: 0 };

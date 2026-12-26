@@ -9,8 +9,8 @@
   const halus = matchMedia('(prefers-reduced-motion: reduce)'), lebar = matchMedia('(min-width: 1100px)');
   const TINJAU = 60e3, SEGAR = 15e3; /* baca semula setiap minit; bila kembali ke tab, kalau data lebih lama daripada 15 saat */
 
-  /* Dua halaman sahaja: kerja untuk hari ini, dan semua tempahan. Kalendar, Pelanggan dan Susulan ditambah di sini apabila ia benar-benar dibina. */
-  const NAV = [{ id: 'hariini', nama: 'Hari ini', ikon: 'i-tarikh' }, { id: 'semua', nama: 'Semua tempahan', ikon: 'i-kamera' }];
+  /* Susulan bukan halaman sendiri: ia sebahagian daripada kerja hari ini. Kalendar dan Pelanggan ada dalam halaman.js. */
+  const NAV = [{ id: 'hariini', nama: 'Hari ini', ikon: 'i-masa' }, { id: 'semua', nama: 'Tempahan', ikon: 'i-kamera' }, { id: 'kalendar', nama: 'Kalendar', ikon: 'i-tarikh' }, { id: 'orang', nama: 'Pelanggan', ikon: 'i-jurugambar' }];
   const TAB = [
     { id: 'semua', nama: 'Aktif', st: ['baharu', 'tunggu_deposit', 'dikunci', 'sudah_shoot', 'menyunting', 'gambar_dihantar'], kosong: 'Tiada kerja aktif sekarang.' },
     { id: 'baharu', nama: 'Baharu', st: ['baharu'], kosong: 'Tiada permintaan baharu.' },
@@ -28,22 +28,42 @@
     tidak_percuma: 'Pertukaran ini tidak lagi percuma. Semak semula, kemudian benarkan kalau awak setuju.', belum_shoot: 'Hari shoot belum lepas.', pautan_salah: 'Pautan mesti bermula dengan https:// dan tiada ruang kosong.', baki_belum: 'Baki belum diterima sepenuhnya.',
     jumlah_salah: 'Tulis jumlah dalam ringgit, contohnya 195 atau 195.50.', lebih_bayar: 'Jumlah ini melebihi baki.', kunci_bercanggah: 'Bayaran yang dihantar tadi sebenarnya sudah disimpan. Semak senarai bayaran dahulu.'
   };
+  Object.assign(RALAT, { ada_tempahan: 'Ada shoot dalam tempoh itu. Tukar tarikh shoot dahulu, atau tutup masa yang lain.', julat_salah: 'Tempoh itu tidak sah. Semak hari pertama dan hari terakhir.', tiada_pelanggan: 'Pelanggan ini tiada lagi. Rekodnya mungkin sudah dipadam atau digabungkan.', tiada_persetujuan: 'Tiada persetujuan baharu daripada pelanggan ini.' });
   RALAT.sudah_berubah = RALAT.status_salah;
   const BERUBAH = ['status_salah', 'sudah_berubah', 'tiada_tempahan', 'tiada_bayaran', 'penuh', 'lebih_bayar', 'baki_belum', 'kunci_bercanggah', 'tidak_percuma', 'pilihan_salah', 'jurugambar_salah'];
   const LAKAR = `<svg class="lakar" viewBox="0 0 220 120" width="220" height="120" aria-hidden="true"><path d="M58 22c26-3 45 14 46 37 1 24-17 41-41 41-23 0-40-16-41-38-1-22 14-38 36-40Z"/><path d="M61 31c18-2 33 10 34 28 0 17-13 31-31 31-17 0-30-12-31-29 0-16 11-29 28-30Z"/><path d="M95 86c9 6 16 12 26 21l8-7c-9-9-16-15-26-21"/><path d="M128 44c18-1 48-2 66-1 1 14 1 32-1 47-17 1-34 1-50 0"/><path d="M142 57c12-1 25-1 38 0 0 7 0 13-1 20-10 1-21 1-32 0"/><path class="jingga" d="M44 63c4 6 7 9 11 14 8-13 15-22 25-31"/></svg>`;
 
-  let S, A;
-  const awal = () => ({ sedia: false, tetapan: null, semua: [], hal: 'hariini', tab: 'semua', cari: '', buka: null, kotak: null, kotor: false, sibuk: false, no: 0, janji: null, kemas: 0, putus: false, kunci: {}, lukisan: '', kerja: '', lapang: '', sejarah: null, html: '' });
+  let S, A, H;
+  const awal = () => ({ sedia: false, tetapan: null, semua: [], susulan: [], hal: 'hariini', minggu: null, hari: null, jadual: null, borang: null, orang: null, profil: null, profilNo: 0, promo: null, balik: '', tab: 'semua', cari: '', buka: null, kotak: null, kotor: false, sibuk: false, no: 0, janji: null, kemas: 0, putus: false, kunci: {}, lukisan: '', kerja: '', lapang: '', sejarah: null, html: '' });
   const cari = id => S.semua.find(t => t.id === id);
   const cap = t => { const { kosong, ...x } = t || {}; return JSON.stringify(x); };
   const lapangan = t => JSON.stringify(t?.kosong);
-  const kerja = t => JSON.stringify(t ? [A.arahan(t), A.ayat(t)] : ''); /* berubah juga ikut masa: tempoh tamat, hari shoot berlalu */
+  const kerja = t => JSON.stringify(t ? [A.arahan(t), A.ayat(t), susul(t)?.jenis] : ''); /* berubah juga ikut masa: tempoh tamat, hari shoot berlalu */
+
+  /* Susulan yang menunggu untuk satu tempahan: peringatan shoot, minta ulasan atau ajakan datang semula. */
+  const susul = t => A.susulan(S.susulan).find(x => x.id === t.id);
+  const ucapan = (t, juru) => { const u = susul(t); return u ? A.mesejSusulan(t, u.jenis) : A.mesej(t, juru); };
+  const terbuka = () => !!(S.buka || S.borang || S.orang);
 
   /* ---------- Data ---------- */
   /* Jawapan yang lambat tidak boleh menimpa jawapan yang lebih baharu. */
   const muat = () => {
-    const s = S, n = ++s.no;
-    return (s.janji = API.rpc('urusan_senarai', {}).then(x => { if (n !== s.no) return s.janji; s.semua = x; s.kemas = Date.now(); s.putus = false; }));
+    const s = S, n = ++s.no, dari = s.hal === 'kalendar' ? s.minggu : null;
+    const jadual = () => API.rpc('jadual', { p_dari: dari, p_hingga: A.tambah(dari, 6) }).then(isi => ({ dari, isi }), e => { if (['sesi_tamat', 'bukan_pemilik'].includes(e.kod)) throw e; return { dari, gagal: true }; });
+    const baca = async () => {
+      let j = dari && await jadual(), x, u;
+      /* Jadual tidak menyebut siapa, jadi ia dibaca sebelum dan selepas senarai. Kalau berbeza, sesuatu berubah di tengah, dan petak itu boleh disangka ditutup: baca semula. */
+      for (let k = 0; ; k++) {
+        [x, u] = await Promise.all([API.rpc('urusan_senarai', {}), API.rpc('urusan_susulan', {})]);
+        if (!dari || j.gagal || n !== s.no) break;
+        const j2 = await jadual(), sama = JSON.stringify(j2) === JSON.stringify(j);
+        j = j2; if (sama) break;
+        if (k === 3) { j = { dari, gagal: true }; break; }
+      }
+      if (n !== s.no) return s.janji;
+      s.semua = x; s.susulan = u; if (j) s.jadual = j; s.kemas = Date.now(); s.putus = false;
+    };
+    return (s.janji = baca());
   };
   /* true: sesi sudah tiada, dan halaman log masuk sudah ditunjuk. */
   const tamat = e => {
@@ -88,7 +108,7 @@
     }
     if (s !== S) return;
     if (!API.ada()) return lukisMasuk('Awak sudah log keluar.');
-    A = K.aturan({ kini: () => Date.now(), tetapan: s.tetapan, semua: () => s.semua, pautan: t => new URL('../status/#' + t.kod, location.href).href });
+    A = K.aturan({ kini: () => Date.now(), tetapan: s.tetapan, semua: () => s.semua, pautan: t => new URL('../status/#' + t.kod, location.href).href, laman: new URL('../', location.href).href });
     s.sedia = true;
     document.body.classList.remove('masuk');
     lukisNav(); lukisUtama(); lukisPanel(); selaras(); lukisNota();
@@ -104,9 +124,9 @@
     n.classList.toggle('nota--putus', S.putus);
   };
   const lukisUtama = () => {
-    const semua = S.hal === 'semua';
+    const semua = S.hal === 'semua', orang = S.hal === 'orang';
     S.html = '';
-    $('#utama').innerHTML = `<div class="meja"><div class="kepala-m"><div><h1 id="ayat"></h1><p id="ringkas"></p></div><label class="cari">${ic('i-cari')}<span class="sr">Cari tempahan</span><input type="search" id="cari" placeholder="Nama, telefon atau nombor LS" value="${esc(S.cari)}" autocomplete="off"></label></div>
+    $('#utama').innerHTML = `<div class="meja"><div class="kepala-m"><div><h1 id="ayat"></h1><p id="ringkas"></p></div>${S.hal === 'kalendar' ? H.kepala(S.hal) : `<label class="cari">${ic('i-cari')}<span class="sr">Cari ${orang ? 'pelanggan' : 'tempahan'}</span><input type="search" id="cari" placeholder="${orang ? 'Nama atau nombor telefon' : 'Nama, telefon atau nombor LS'}" value="${esc(S.cari)}" autocomplete="off"></label>`}</div>
       ${semua ? `<div class="tab-m" id="tab" role="tablist" aria-label="Status tempahan">${TAB.map(p => `<button type="button" role="tab" id="f-${p.id}" data-tab="${p.id}" aria-controls="senarai">${p.nama} <b></b></button>`).join('')}<i class="garis" aria-hidden="true"></i></div>` : ''}
       <div id="senarai" ${semua ? 'role="tabpanel"' : ''}></div></div>`;
     lukisSenarai();
@@ -122,44 +142,48 @@
   const kerjaBaris = t => `<li><button type="button" class="slaid slaid--baris slaid--kerja" data-buka="${t.id}">${kerjaApa(A.arahan(t))}${siapa(t)}${ic('i-kanan')}</button></li>`;
   const baris = t => { const a = A.arahan(t); return `<li><button type="button" class="slaid slaid--baris" data-buka="${t.id}">
       <span class="slaid__siapa"><strong>${esc(t.nama)}</strong><span>${esc(A.sesi(t))}</span></span><span class="slaid__bila">${A.bila(t)}</span><span class="slaid__keadaan"><b>${A.NAMA[t.status]}</b><span>${esc(A.tutup(t) ? a.sebab : a.buat)}</span></span>${ic('i-kanan')}</button></li>`; };
+  const susulBaris = u => `<li><button type="button" class="slaid slaid--baris slaid--kerja" data-susul="${u.id}">${kerjaApa(u)}${siapa(cari(u.id) || u)}${ic('i-kanan')}</button></li>`;
   const temu = t => { const [, no, bln] = A.tarikh(t.tarikh).split(/,? /), h = A.beza(t.tarikh); return `<li><button type="button" class="slaid temu ${h <= 0 ? 'temu--ini' : ''}" data-buka="${t.id}"><span class="temu__tarikh"><b>${no}</b>${bln}</span><span class="slaid__siapa"><strong>${esc(t.nama)}</strong><span>${esc(A.sesi(t))}, ${A.masa(A.mulaNo(t), t.bahagian)}</span><span>${esc(A.juru(t.jurugambar))}, ${esc(t.kawasan)}</span></span><span class="temu__lagi">${h <= 0 ? 'Hari ini' : h === 1 ? 'Esok' : `${h} hari lagi`}</span></button></li>`; };
   const nanti = t => { const a = A.arahan(t); return `<li><button type="button" class="slaid nanti" data-buka="${t.id}"><strong>${esc(t.nama)}</strong><span>${esc(a.buat)}</span><span>${esc(a.sebab)}</span></button></li>`; };
   const HAD_SISI = 5;
-  const lebihan = x => (x.length > HAD_SISI ? `<p class="bantu">Dan ${x.length - HAD_SISI} lagi dalam Semua tempahan.</p>` : '');
+  const lebihan = x => (x.length > HAD_SISI ? `<p class="bantu">Dan ${x.length - HAD_SISI} lagi dalam Tempahan.</p>` : '');
   /* Halaman pertama: satu kerja untuk dimulakan, kerja lain ikut jenis, dan di sisi apa yang akan datang. Setiap tempahan aktif muncul sekali sahaja. */
   const lukisHari = () => {
-    const perlu = S.semua.filter(A.perlu).sort(A.susun), u = A.pertama(perlu), lain = perlu.filter(t => t !== u), shoot = A.shootNanti(S.semua), tunggu = S.semua.filter(t => !A.perlu(t) && !A.tutup(t) && !shoot.includes(t)).sort(A.susun);
+    const perlu = S.semua.filter(A.perlu).sort(A.susun), u = A.pertama(perlu), lain = perlu.filter(t => t !== u), shoot = A.shootNanti(S.semua), hubungi = A.susulan(S.susulan), tunggu = S.semua.filter(t => !A.perlu(t) && !A.tutup(t) && !shoot.includes(t)).sort(A.susun);
     if (!S.semua.length) return `<div class="tiada">${LAKAR}<p>Permintaan yang dihantar melalui borang di laman utama akan muncul di sini.</p></div>`;
-    return `<div class="hari"><div class="hari__kerja">${u ? utama(u) : `<div class="tiada">${LAKAR}<p>Permintaan baharu akan muncul di sini dengan sendirinya.</p></div>`}
-      ${A.kumpulkan(lain).map(g => `<section class="kumpulan" data-tugas="${g.id}"><h2>${g.nama} <b>${g.isi.length}</b></h2><ul class="baris-baris">${g.isi.map(kerjaBaris).join('')}</ul></section>`).join('')}</div>
+    return `<div class="hari"><div class="hari__kerja">${u ? utama(u) : hubungi.length ? '' : `<div class="tiada">${LAKAR}<p>Permintaan baharu akan muncul di sini dengan sendirinya.</p></div>`}
+      ${A.kumpulkan(lain).map(g => `<section class="kumpulan" data-tugas="${g.id}"><h2>${g.nama} <b>${g.isi.length}</b></h2><ul class="baris-baris">${g.isi.map(kerjaBaris).join('')}</ul></section>`).join('')}
+      ${hubungi.length ? `<section class="kumpulan" data-tugas="susulan"><h2>Hubungi pelanggan <b>${hubungi.length}</b></h2><ul class="baris-baris">${hubungi.map(susulBaris).join('')}</ul></section>` : ''}</div>
       <div class="hari__sisi"><section class="kumpulan" data-tugas="shoot"><h2>Shoot akan datang</h2>${shoot.length ? `<ul class="baris-baris">${shoot.slice(0, HAD_SISI).map(temu).join('')}</ul>${lebihan(shoot)}` : '<p>Belum ada tarikh yang dikunci.</p>'}</section>
       ${tunggu.length ? `<section class="kumpulan" data-tugas="tunggu"><h2>Sedang menunggu</h2><p>Tiada apa-apa yang perlu awak buat sekarang.</p><ul class="nanti-nanti">${tunggu.slice(0, HAD_SISI).map(nanti).join('')}</ul>${lebihan(tunggu)}</section>` : ''}</div></div>`;
   };
-  const tanda = () => { for (const b of $$('#senarai [data-buka]')) +b.dataset.buka === S.buka ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); };
+  const PILIHAN = '#senarai :is([data-buka], [data-susul], [data-orang])';
+  const tanda = () => { for (const b of $$(PILIHAN)) (b.dataset.orang ? !S.buka && +b.dataset.orang === S.orang : +(b.dataset.buka || b.dataset.susul) === S.buka) ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); };
   const lukisSenarai = () => {
-    const n = S.semua.filter(A.perlu).length, q = S.cari.trim(), senarai = S.hal === 'semua', p = TAB.find(x => x.id === S.tab);
+    const n = S.semua.filter(A.perlu).length + A.susulan(S.susulan).length, lain = S.hal === 'kalendar' || S.hal === 'orang', q = S.cari.trim(), senarai = S.hal === 'semua', p = TAB.find(x => x.id === S.tab);
     document.title = `${n ? `(${n}) ` : ''}Urusan Lensara`;
-    $('#ayat').textContent = senarai ? 'Semua tempahan' : n ? `${n} kerja perlu dibuat` : S.semua.length ? 'Semua kerja sudah dibuat' : 'Belum ada tempahan';
-    $('#ringkas').textContent = senarai || q ? '' : A.ringkas(S.semua);
+    $('#ayat').textContent = lain ? H.tajuk(S.hal) : senarai ? 'Semua tempahan' : n ? `${n} kerja perlu dibuat` : S.semua.length ? 'Semua kerja sudah dibuat' : 'Belum ada tempahan';
+    $('#ringkas').textContent = lain || senarai || q ? '' : A.ringkas(S.semua);
     if (senarai) {
       for (const x of TAB) { const e = $('#f-' + x.id), b = S.semua.filter(t => x.st.includes(t.status)).length, on = x === p; $('b', e).textContent = b; e.setAttribute('aria-selected', on); e.tabIndex = on ? 0 : -1; e.setAttribute('aria-label', `${x.nama}, ${b} tempahan`); }
       $('#tab').classList.toggle('mencari', !!q); garis();
       $('#senarai').setAttribute('aria-labelledby', 'f-' + p.id);
     }
     let html;
-    if (!senarai && !q) html = lukisHari();
+    if (lain) html = H.isi(S.hal);
+    else if (!senarai && !q) html = lukisHari();
     else {
       const ada = S.semua.filter(t => A.padan(t, q) && (q || p.st.includes(t.status))).sort(A.susun);
       html = (q ? `<p class="hasil">${ada.length} hasil untuk "${esc(q)}" dalam semua status</p>` : '') + (ada.length ? `<ul class="baris-baris">${ada.map(baris).join('')}</ul>` : `<div class="tiada">${LAKAR}<p>${q ? 'Tiada tempahan yang sepadan. Cuba nama, nombor telefon atau nombor rujukan.' : p.kosong}</p>${q ? '<button type="button" class="btn btn--garis" data-kosongkan>Kosongkan carian</button>' : ''}</div>`);
     }
     if (html === S.html) return tanda();
-    const fokus = document.activeElement?.closest?.('#senarai [data-buka]')?.dataset.buka;
+    const e = document.activeElement?.closest?.('#senarai button'), k = e && ['buka', 'susul', 'orang', 'petak', 'hari'].find(x => e.dataset[x]), fokus = k && `#senarai [data-${k}="${e.dataset[k]}"]`;
     S.html = html; $('#senarai').innerHTML = html; tanda();
-    if (fokus) $(`#senarai [data-buka="${fokus}"]`)?.focus({ preventScroll: true });
+    if (fokus) $(fokus)?.focus({ preventScroll: true });
   };
   /* Kad yang bertukar tempat meluncur dari tempat lama, supaya mata boleh mengikutnya. */
   const alih = f => {
-    if (halus.matches) return f();
+    if (halus.matches || S.hal === 'kalendar') return f(); /* dalam kalendar, kedudukan petak ialah tarikhnya: ia tidak meluncur */
     const dulu = new Map($$('#senarai [data-buka]').filter(e => e.offsetWidth).map(e => [e.dataset.buka, e.getBoundingClientRect()]));
     f();
     for (const e of $$('#senarai [data-buka]')) {
@@ -234,6 +258,7 @@
       ${boleh && t.baki > 0 && ['dikunci', 'sudah_shoot', 'menyunting'].includes(t.status) && !A.langkahKerja(t).some(l => l.jenis === 'bayar') ? '<div class="deret"><button type="button" class="btn btn--garis" data-kotak="bayar">Rekod bayaran baki</button></div>' : ''}</section>`;
   };
   const giliran = t => {
+    if (susul(t)) return '<div class="giliran"><p>Tandakan selepas mesej dihantar. Peringatan ini tidak akan muncul lagi.</p><div class="deret"><button type="button" class="btn btn--garis" data-hubungi>Sudah dihubungi</button></div></div>';
     if (A.belumDiberitahu(t)) return '<div class="giliran"><p>Tandakan selepas mesej dihantar. Selagi belum, tempahan ini kekal dalam senarai kerja awak.</p><div class="deret"><button type="button" class="btn btn--garis" data-beritahu>Pelanggan sudah diberitahu</button></div></div>';
     if (t.status !== 'baharu') return '';
     const m = A.menungguPelanggan(t);
@@ -241,10 +266,10 @@
   };
   const lukisPanel = () => {
     const t = cari(S.buka), p = $('#panel');
-    S.kotor = false; S.lukisan = cap(t); S.kerja = kerja(t); S.lapang = lapangan(t);
+    S.kotor = false; S.lukisan = cap(t); S.kerja = kerja(t); S.lapang = lapangan(t); S.hubungi = t && susul(t)?.jenis;
     S.sibuk ? p.setAttribute('aria-busy', 'true') : p.removeAttribute('aria-busy');
-    if (!t) { S.buka = S.kotak = null; p.innerHTML = ''; return; }
-    const s = t.status, a = A.arahan(t), L = langkah(t), langkah2 = S.kotak ? [] : A.langkahKerja(t), ubah = ['baharu', 'tunggu_deposit', 'dikunci'].includes(s) && !S.kotak, mesej = A.mesej(t);
+    if (!t) { S.buka = S.kotak = null; p.innerHTML = S.borang || S.orang ? H.panel() : ''; return; }
+    const s = t.status, a = A.arahan(t), L = langkah(t), u = susul(t), langkah2 = S.kotak ? [] : [...(u ? [{ jenis: 'mesej', tajuk: u.buat }] : []), ...A.langkahKerja(t)], ubah = ['baharu', 'tunggu_deposit', 'dikunci'].includes(s) && !S.kotak, mesej = ucapan(t);
     const sebab = s === 'baharu' && A.menungguPelanggan(t) || s === 'selesai' ? '' : a.sebab, tandaMasa = A.tutup(t) ? '' : a.masa || (s === 'baharu' ? a.sebab : '');
     /* Oren hanya pada langkah pertama, dan hanya kalau memang giliran pengurus. */
     const oren = i => (i === 0 && !(s === 'baharu' && !A.perlu(t)) ? '' : 'btn--garis');
@@ -272,7 +297,7 @@
     if (S.kotak?.jenis === 'tukar') semakLapang();
   };
   /* Mesej WhatsApp menyebut jurugambar yang sedang dipilih. */
-  const kemasMesej = t => { if (!$('#ucap')) return; const f = $('#borang'), x = A.mesej(t, f && new FormData(f).get('juru')); $('#ucap').textContent = x; $('#wa').href = pautWa(t, x); };
+  const kemasMesej = t => { if (!$('#ucap')) return; const f = $('#borang'), x = ucapan(t, f && new FormData(f).get('juru')); $('#ucap').textContent = x; $('#wa').href = pautWa(t, x); };
   const lukisSejarah = async t => {
     const s = S, c = cap(t), tulis = x => { const e = $('#sejarah'); if (e && s === S && s.buka === t.id && cap(cari(t.id)) === c) e.innerHTML = x; };
     if (s.sejarah?.c !== c) {
@@ -301,18 +326,25 @@
   /* ---------- Buka dan tutup panel ---------- */
   const menindih = () => !lebar.matches;
   const selaras = () => {
-    const x = menindih() && !!S.buka, p = $('#panel');
+    const x = menindih() && terbuka(), p = $('#panel');
     document.body.classList.toggle('ada-panel', x);
-    document.body.classList.toggle('panel-buka', !!S.buka);
+    document.body.classList.toggle('panel-buka', terbuka());
     $('#tirai').hidden = !x;
     for (const e of [$('#atas'), $('#utama')]) e.inert = x;
-    p.inert = !S.buka;
+    p.inert = !terbuka();
     if (x) { p.setAttribute('role', 'dialog'); p.setAttribute('aria-modal', 'true'); p.setAttribute('aria-labelledby', 'tajuk-panel'); } else { p.removeAttribute('role'); p.removeAttribute('aria-modal'); p.removeAttribute('aria-labelledby'); }
   };
-  const susun = (id = S.buka) => (!menindih() && document.body.classList.contains('panel-buka') !== !!S.buka ? alih(() => { selaras(); garis(); $(`#senarai [data-buka="${id}"]`)?.scrollIntoView({ block: 'nearest' }); }) : selaras());
+  const susun = (id = S.buka) => (!menindih() && document.body.classList.contains('panel-buka') !== terbuka() ? alih(() => { selaras(); garis(); $(`#senarai [data-buka="${id}"]`)?.scrollIntoView({ block: 'nearest' }); }) : selaras());
   /* Pada komputer, panel menggantikan lajur kanan. Kalau butang yang ditekan ada di situ, fokus berpindah ke panel. */
-  const buka = id => { if (S.buka === id) return $('#status').focus({ preventScroll: true }); const asal = document.activeElement; S.buka = id; S.kotak = null; lukisPanel(); $('#panel').scrollTop = 0; susun(); tanda(); if (menindih() || asal?.closest('#senarai') && !asal.offsetWidth) $('#panel [data-tutup]').focus({ preventScroll: true }); };
-  const tutup = () => { const id = S.buka; if (!id) return; S.buka = S.kotak = null; susun(id); tanda(); if (lebar.matches) lukisPanel(); ($(`#senarai [data-buka="${id}"]`) || $('#utama')).focus({ preventScroll: true }); };
+  const buka = id => { if (S.buka === id) return $('#status').focus({ preventScroll: true }); const asal = document.activeElement, dariProfil = !!S.orang; S.buka = id; S.kotak = S.borang = null; lukisPanel(); $('#panel').scrollTop = 0; susun(); tanda(); if (menindih() || dariProfil || asal?.closest('#senarai') && !asal.offsetWidth) $('#panel [data-tutup]').focus({ preventScroll: true }); };
+  const tutup = () => {
+    const id = S.buka; if (!terbuka()) return;
+    if (id && S.orang) { S.buka = S.kotak = null; lukisPanel(); $('#panel').scrollTop = 0; tanda(); $('#tajuk-panel').focus({ preventScroll: true }); return H.segar(); } /* tempahan dibuka daripada profil: kembali ke profil */
+    const balik = id ? `:is([data-buka="${id}"], [data-susul="${id}"])` : S.balik;
+    S.buka = S.kotak = S.borang = S.orang = S.promo = null; susun(id); tanda(); if (lebar.matches) lukisPanel();
+    ($$(`#utama ${balik}`).find(e => e.offsetWidth) || $('#utama')).focus({ preventScroll: true });
+  };
+  H = K.halaman({ get S() { return S; }, get A() { return A; }, API, $, $$, esc, ic, LAKAR, RALAT, tamat, muat, lukisSenarai, lukisPanel, lukisNota, selaras, tutup, tanda, susun, pasti: (...x) => pasti(...x), kata: x => kata(x), ralat: (...x) => ralat(...x) });
   const bukaKotak = (jenis, id) => { S.kotak = jenis ? { jenis, id } : null; lukisPanel(); if (S.kotak) { $('.kad--kotak').scrollIntoView({ block: 'nearest' }); $('.kad--kotak h4').focus({ preventScroll: true }); } else $('#status').focus({ preventScroll: true }); };
 
   let jamMesej;
@@ -325,9 +357,13 @@
   /* Sebelum mesej dibuka atau disalin: tempahan masih sama, jurugambar yang disebut masih boleh hadir, dan tempoh dalam ayatnya masih betul. */
   const mesejLapuk = t => {
     if (basi(t)) return true;
+    if (susul(t)?.jenis !== S.hubungi) { lukisPanel(); $('#status').focus({ preventScroll: true }); $('#panel').scrollTop = 0; ralat(null, 'Peringatan ini tidak lagi diperlukan. Semak keadaan terbaharu dahulu.'); return true; } /* contohnya tengah malam berlalu, atau pelanggan sudah dihubungi */
     if (t.status === 'baharu' && lapangan(t) !== S.lapang) { lukisPanel(); $('#status').focus({ preventScroll: true }); $('#panel').scrollTop = 0; ralat(null, 'Jurugambar yang boleh hadir baru berubah. Semak pilihan dan mesej ini dahulu.'); return true; }
     kemasMesej(t);
   };
+
+  /* Untuk fungsi yang selamat diulang: kalau jawapannya hilang, tanya sekali lagi, supaya hasilnya diketahui dan bukan diteka. */
+  const pasti = async (fungsi, isi) => { try { return await API.rpc(fungsi, isi); } catch (e) { if (!e.ragu) throw e; return API.rpc(fungsi, isi); } };
 
   /* ---------- Tindakan ---------- */
   /* f: borang, atau null untuk butang tanpa borang. ucap(t): ayat selepas berjaya.
@@ -338,7 +374,7 @@
     let jawapan, gagal, terbaca = true;
     s.sibuk = t; p.setAttribute('aria-busy', 'true');
     if (f) $('.ralat', f).textContent = '';
-    try { jawapan = await API.rpc(fungsi, isi); } catch (e) { gagal = e; }
+    try { jawapan = await (fungsi === 'urusan_tanda_susulan' ? pasti : API.rpc)(fungsi, isi); } catch (e) { gagal = e; }
     if (s !== S || gagal && tamat(gagal)) return;
     if (!gagal && !sah(jawapan)) gagal = { kod: 'status_salah' }; /* contohnya bayaran ini sudah sampai tadi, kemudian dibatalkan di peranti lain */
     if (!gagal || gagal.ragu || BERUBAH.includes(gagal.kod)) try { await muat(); } catch (e) { if (s !== S || tamat(e)) return; terbaca = false; s.putus = true; }
@@ -395,6 +431,7 @@
     e.preventDefault();
     const f = e.target, t = S.sedia && cari(S.buka);
     if (f.id === 'masuk') return cubaMasuk(f);
+    if (S.sedia && H.hantar(f)) return;
     if (!t || S.sibuk || basi(t)) return;
     if (f.id === 'borang-batal') return f.sebab.value ? jalankan(t, f, 'urusan_batal', { p_id: t.id, p_sebab: f.sebab.value, p_status: t.status, p_dibayar: t.dibayar }, k => k.status === 'batal', () => 'tempahan ditutup') : ralat(f, 'Pilih satu sebab supaya ia tersimpan.', f.sebab);
     const silap = S.kotak?.id;
@@ -435,18 +472,24 @@
     if (b.id === 'keluar') { API.keluar(); return lukisMasuk(); }
     if (!S.sedia) return;
     const t = cari(S.buka);
-    if (d.buka) buka(+d.buka);
+    if (d.buka || d.susul) buka(+(d.buka || d.susul));
     else if ('tutup' in d) tutup();
     else if (d.tab) pilihTab(d.tab);
-    else if (d.hal) { if (S.buka) { S.buka = S.kotak = null; lukisPanel(); selaras(); } S.hal = d.hal; S.cari = ''; lukisNav(); lukisUtama(); scrollTo(0, 0); $(`#nav [data-hal="${d.hal}"]`).focus({ preventScroll: true }); }
+    else if (d.hal) { if (terbuka()) { S.buka = S.kotak = S.borang = S.orang = S.promo = null; lukisPanel(); selaras(); } S.hal = d.hal; S.cari = ''; H.mula(d.hal); lukisNav(); lukisUtama(); H.masuk(d.hal); scrollTo(0, 0); $('#utama').scrollTop = 0; $(`#nav [data-hal="${d.hal}"]`).focus({ preventScroll: true }); }
     else if ('kosongkan' in d) { S.cari = ''; $('#cari').value = ''; lukisSenarai(); $('#cari').focus(); }
+    else if (H.klik(d)) return;
     else if (!t || S.sibuk) return;
     else if ('kotak' in d) bukaKotak(d.kotak, +d.id || null);
-    else if (('maju' in d || 'balas' in d || 'jawab' in d || 'beritahu' in d) && basi(t)) return;
+    else if (('maju' in d || 'balas' in d || 'jawab' in d || 'beritahu' in d || 'hubungi' in d) && basi(t)) return;
     else if ('maju' in d) { const ke = A.LANGKAH[langkahNo(t) + 1]; jalankan(t, null, 'urusan_maju', { p_id: t.id, p_ke: ke, p_pautan: null }, k => k.status === ke, k => A.NAMA[k.status].toLowerCase()); }
     else if ('balas' in d) jalankan(t, null, 'urusan_balas', { p_id: t.id }, k => k.dibalas_pada !== t.dibalas_pada, () => 'sekarang menunggu jawapan pelanggan');
     else if ('beritahu' in d) jalankan(t, null, 'urusan_beritahu', { p_id: t.id, p_tahan: t.tahan_hingga }, k => k.diberitahu, () => 'sekarang menunggu deposit pelanggan');
     else if ('jawab' in d) jalankan(t, null, 'urusan_jawab', { p_id: t.id }, k => k.dijawab_pada !== t.dijawab_pada, () => 'giliran awak membalas');
+    else if ('hubungi' in d) {
+      const u = susul(t); if (!u) return lukisPanel();
+      /* Fungsi ini tidak memulangkan apa-apa. Hilangnya daripada senarai bukan bukti, sebab peringatan 7 hari hilang sendiri bila tiba 3 hari. */
+      jalankan(t, null, 'urusan_tanda_susulan', { p_id: t.id, p_jenis: u.jenis }, k => { if (k !== null) return false; S.susulan = S.susulan.filter(x => x.id !== t.id || x.jenis !== u.jenis); return true; }, () => 'ditanda sudah dihubungi');
+    }
     else if ('salin' in d) { if (mesejLapuk(t)) return; try { await navigator.clipboard.writeText($('#ucap').textContent); kata('Mesej disalin'); } catch { getSelection().selectAllChildren($('#ucap')); kata('Mesej dipilih. Tekan Ctrl C untuk salin'); } }
   });
   /* Tempahan berubah di peranti lain semasa borang sedang diisi: mesej lama (contohnya permintaan deposit yang sudah dibayar) tidak boleh terhantar. */
@@ -466,12 +509,13 @@
   });
   document.addEventListener('keydown', e => {
     if (!S.sedia) return;
-    if (e.key === 'Escape' && S.buka && !S.sibuk) return S.kotak ? bukaKotak(null) : tutup();
+    if (e.key === 'Escape' && terbuka() && !S.sibuk) return S.kotak ? bukaKotak(null) : tutup();
     if (!e.target.closest?.('#tab') || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
     const i = TAB.findIndex(x => x.id === S.tab), n = TAB.length;
     pilihTab(TAB[e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n].id);
   });
+  document.addEventListener('change', e => { if (S.sedia && e.target.id === 'pergi') H.pergi(e.target.value); });
   addEventListener('resize', () => garis());
   lebar.addEventListener('change', () => { if (S.sedia) { selaras(); garis(); } });
 
@@ -487,6 +531,7 @@
     const baharu = s.semua.filter(t => !dulu.has(t.id));
     baharu.length || dulu.size !== s.semua.length ? alih(lukisSenarai) : lukisSenarai();
     if (baharu.length) kata(baharu.length === 1 ? `Permintaan baharu daripada ${baharu[0].nama}` : `${baharu.length} permintaan baharu`);
+    H.segar();
     const t = cari(s.buka);
     const berubah = t && cap(t) !== s.lukisan, sedangIsi = s.kotor || s.kotak;
     if (!s.buka || t && !berubah && (sedangIsi || lapangan(t) === s.lapang && kerja(t) === s.kerja)) return;

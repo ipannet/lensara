@@ -1,9 +1,10 @@
 /* Peraturan paparan halaman urusan: masa Malaysia, ayat dan susunan. Tiada DOM dan tiada rangkaian di sini, jadi boleh diuji sendiri.
-   K.aturan({ kini, tetapan, semua })
+   K.aturan({ kini, tetapan, semua, pautan, laman })
      kini()    -> masa sekarang dalam milisaat
      tetapan   jawapan urusan_tetapan
      semua()   -> tempahan daripada urusan_senarai (dipakai untuk mencari sebab jurugambar tidak boleh hadir)
      pautan(t) -> alamat halaman status pelanggan itu, dimasukkan ke dalam mesej. Boleh ditinggalkan
+     laman     alamat laman utama, untuk mesej ajakan menempah semula
    Pangkalan data tetap yang memutuskan; di sini hanya apa yang ditunjuk kepada pengurus. */
 (() => {
   const K = window.LENSARA, HARI = 864e5, JAM = 36e5;
@@ -26,7 +27,7 @@
   /* 60123456789 -> 012-345 6789 */
   const telefon = s => { const n = '0' + String(s).replace(/^60/, ''), k = n.startsWith('01') ? 3 : 2; return `${n.slice(0, k)}-${n.slice(k, -4)} ${n.slice(-4)}`; };
 
-  K.aturan = ({ kini, tetapan: T, semua, pautan }) => {
+  K.aturan = ({ kini, tetapan: T, semua, pautan, laman }) => {
     const hariIni = () => my(kini()).slice(0, 10);
     const beza = s => Math.round((hariMs(s) - hariMs(hariIni())) / HARI);
     const tarikh = (s, penuh) => { const d = new Date(hariMs(s)); return `${(penuh ? HARIP : HARI3)[d.getUTCDay()]}, ${d.getUTCDate()} ${BLN[d.getUTCMonth()]}${penuh || s.slice(0, 4) !== hariIni().slice(0, 4) ? ' ' + s.slice(0, 4) : ''}`; };
@@ -210,6 +211,75 @@
       return true;
     }).map(j => j.id);
 
-    return { LANGKAH, NAMA, TUGAS, SUMBER, MASA, hariIni, beza, tambah, tarikh, hariBagi, jam, saat, lama, rm, telefon, juru, bila, masa, mulaNo, akhir, sesi, lepas, janji, sahkanBoleh, menungguPelanggan, sen, depositKurang, bukaDeposit, arahan, perlu, belumDiberitahu, tugas, pertama, kumpulkan, shootNanti, ringkas, langkahKerja, tutup, susun, padan, ayat, mesej, tukarPercuma, lapang };
+    /* ---------- Kalendar ---------- */
+    const BLNP = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+    /* "11 hingga 17 Januari 2027"; bulan dan tahun ditulis dua kali hanya kalau berlainan. */
+    const julat = dari => {
+      const [a, b] = [dari, tambah(dari, 6)].map(s => new Date(hariMs(s))), t = a.getUTCFullYear() !== b.getUTCFullYear(), m = t || a.getUTCMonth() !== b.getUTCMonth();
+      return `${a.getUTCDate()}${m ? ' ' + BLNP[a.getUTCMonth()] : ''}${t ? ' ' + a.getUTCFullYear() : ''} hingga ${b.getUTCDate()} ${BLNP[b.getUTCMonth()]} ${b.getUTCFullYear()}`;
+    };
+    const singkat = nama => { const [a, ...x] = nama.trim().split(/\s+/), b = x.find(y => !/^(bin|binti|a\/l|a\/p)$/i.test(y)); return b ? `${a} ${b[0].toUpperCase()}.` : a; };
+    /* Tempahan yang benar-benar mengambil tarikh, sama seperti pandangan slot_hidup dalam pangkalan data. */
+    const mengambil = t => !['baharu', 'batal'].includes(t.status) && !t.tahan_tamat;
+    const pada = (t, s) => t.tarikh <= s && s <= akhir(t);
+    const kena = (t, b) => b >= mulaNo(t) && b < mulaNo(t) + t.bahagian;
+    /* Satu baris bagi setiap jurugambar, tujuh hari, tiga bahagian. jadual: jawapan fungsi "jadual", yang tidak menyebut siapa;
+       petak yang diambil tetapi tiada tempahannya ialah petak yang ditutup pengurus. Hari yang sudah lepas tidak ada dalam jawapan itu. */
+    const jadualMinggu = (dari, jadual) => {
+      const hari = Array.from({ length: 7 }, (_, i) => tambah(dari, i)), ada = semua().filter(t => mengambil(t) && t.tarikh <= hari[6] && akhir(t) >= dari);
+      return T.jurugambar.filter(j => j.aktif || ada.some(t => t.jurugambar === j.id)).map(j => ({ id: j.id, nama: j.nama, hari: hari.map(s => {
+        const petak = [];
+        for (let b = 0; b < 3; b++) {
+          const t = ada.find(x => x.jurugambar === j.id && pada(x, s) && kena(x, b)), jenis = t ? (t.status === 'tunggu_deposit' ? 'ditahan' : 'dikunci') : (jadual[j.id]?.[s] || []).includes(b) ? 'tutup' : 'kosong', d = petak[petak.length - 1];
+          if (d && jenis !== 'kosong' && d.jenis === jenis && d.id === t?.id) d.n++;
+          else petak.push({ jenis, mula: b, n: 1, ...(t && { id: t.id, nama: t.nama }) });
+        }
+        return { tarikh: s, lepas: s < hariIni(), petak };
+      }) }));
+    };
+    const belumSah = dari => semua().filter(t => t.status === 'baharu' && t.tarikh <= tambah(dari, 6) && akhir(t) >= dari).sort((a, b) => hariMs(a.tarikh) - hariMs(b.tarikh) || mulaNo(a) - mulaNo(b));
+    const duaTempat = dari => {
+      const keluar = [];
+      for (const j of T.jurugambar) for (let i = 0; i < 7; i++) {
+        const s = tambah(dari, i), x = s < hariIni() ? [] : semua().filter(t => mengambil(t) && t.jurugambar === j.id && pada(t, s)).sort((a, b) => mulaNo(a) - mulaNo(b));
+        if (new Set(x.map(t => t.kawasan)).size > 1) keluar.push({ tajuk: `${j.nama} ke dua tempat`, ayat: `${tarikh(s)}: ${x.map(t => `${masa(mulaNo(t), t.bahagian)} di ${t.kawasan}`).join(', ')}. Pastikan masa perjalanannya cukup.` });
+      }
+      return keluar;
+    };
+    const halangTutup = (j, dari, hingga, bahagian) => semua().filter(t => mengambil(t) && t.jurugambar === j && t.tarikh <= hingga && akhir(t) >= dari && bahagian.some(b => kena(t, MASA.indexOf(b)))).sort((a, b) => hariMs(a.tarikh) - hariMs(b.tarikh) || mulaNo(a) - mulaNo(b));
+
+    /* ---------- Pelanggan ---------- */
+    /* Satu orang bagi setiap profil. Nama yang dipakai ialah nama pada tempahan terbaharu; nama lain disebut dalam profil. */
+    const orang = q => {
+      const k = new Map();
+      for (const t of semua()) k.set(t.pelanggan_id, [...(k.get(t.pelanggan_id) || []), t]);
+      return [...k].filter(([, x]) => x.some(t => padan(t, q))).map(([id, x]) => {
+        x.sort((a, b) => b.id - a.id);
+        const nama = x[0].nama, aktif = x.filter(t => mengambil(t)).sort((a, b) => hariMs(a.tarikh) - hariMs(b.tarikh)), nanti = aktif.find(t => !lepas(t)), dulu = aktif[aktif.length - 1];
+        return { id, nama, telefon: x[0].telefon, n: x.length, lain: [...new Set(x.map(t => t.nama))].filter(y => y !== nama),
+          ayat: nanti ? `Shoot ${tarikh(nanti.tarikh)}` : x.some(t => !tutup(t) && !mengambil(t)) ? 'Permintaan belum disahkan' : dulu ? `Shoot terakhir ${tarikh(dulu.tarikh)}` : 'Permintaan sudah ditutup' };
+      }).sort((a, b) => a.nama.localeCompare(b.nama, 'ms'));
+    };
+
+    /* ---------- Susulan ---------- */
+    /* Pelanggan senyap dan deposit hampir tamat sudah ada dalam arahan(), jadi di sini hanya yang lain. Satu susulan bagi setiap tempahan. */
+    const SUSULAN = { ingat_3: 'Ingatkan tentang shoot', ingat_7: 'Ingatkan tentang shoot', ulasan: 'Minta ulasan', semula: 'Ajak menempah semula' }, URUT = Object.keys(SUSULAN);
+    /* Peringatan tidak lagi berguna selepas harinya, dan ulasan janggal diminta berbulan-bulan selepas shoot. */
+    const susulan = x => {
+      const y = x.filter(s => URUT.includes(s.jenis) && (s.jenis === 'semula' || beza(s.tarikh) >= (s.jenis === 'ulasan' ? -180 : 0))).sort((a, b) => URUT.indexOf(a.jenis) - URUT.indexOf(b.jenis) || hariMs(a.tarikh) - hariMs(b.tarikh) || a.id - b.id);
+      return y.map(s => {
+        const h = beza(s.tarikh);
+        return { ...s, buat: SUSULAN[s.jenis], sebab: s.jenis === 'ulasan' ? 'Gambar dan bayaran sudah selesai.' : s.jenis === 'semula' ? `Hampir setahun sejak shoot pada ${tarikh(s.tarikh)}.` : `Shoot ${kala(h) || `${h} hari lagi`} bersama ${juru(s.jurugambar)}.` };
+      });
+    };
+    const mesejSusulan = (t, jenis) => {
+      const h = 'Hai ' + t.nama.split(' ')[0];
+      if (jenis === 'ulasan') return tulis(t);
+      if (jenis === 'semula') return `${h}, hampir setahun sejak sesi ${sesi(t)} awak bersama ${juru(t.jurugambar)}. Kalau mahu menempah lagi, tarikh kosong ada di ${laman} Kalau awak tidak mahu menerima mesej seperti ini lagi, beritahu sahaja.`;
+      const x = `${h}, sekadar mengingatkan sesi awak pada ${bila(t, true)} bersama ${juru(t.jurugambar)} di ${t.kawasan}.${t.baki > 0 ? ` Bakinya ${rm(t.baki)}, dibayar pada hari shoot.` : ''}`;
+      return x + (T.cubaan && t.baki > 0 ? ' Ini tempahan percubaan, jadi jangan bayar apa-apa.' : '') + pautanStatus(t);
+    };
+
+    return { julat, singkat, jadualMinggu, belumSah, duaTempat, halangTutup, orang, susulan, mesejSusulan, LANGKAH, NAMA, TUGAS, SUMBER, MASA, hariIni, beza, tambah, tarikh, hariBagi, jam, saat, lama, rm, telefon, juru, bila, masa, mulaNo, akhir, sesi, lepas, janji, sahkanBoleh, menungguPelanggan, sen, depositKurang, bukaDeposit, arahan, perlu, belumDiberitahu, tugas, pertama, kumpulkan, shootNanti, ringkas, langkahKerja, tutup, susun, padan, ayat, mesej, tukarPercuma, lapang };
   };
 })();
